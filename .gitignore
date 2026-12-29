@@ -1,0 +1,9 @@
+build/
+out/
+__pycache__/
+*.pdb
+
+out-cross-windows/
+out-windows-test/
+out-windows/
+release/

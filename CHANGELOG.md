@@ -1,0 +1,123 @@
+# Cambios
+
+## Paquete 1.0.0-rc14 (motor RC11) — primeros binarios Windows x64
+
+- Compilación cruzada Zig 0.15.2 de Nexus.exe, pawncc.exe y sample-plugin.dll.
+- Verificación de PE32+ AMD64, enlaces e importaciones; prueba nativa independiente en GitHub Actions.
+- No hay cambios en gamemodes ni SDK Pawn.
+
+## Paquete 1.0.0-rc13 (motor RC11) — distribución Windows verificable
+
+- Runtime MSVC estático, ampliación de suites Pawn sin depender de las DLL opcionales.
+- Empaquetado AMD64 PE32+, ejecución de humo desde la distribución aislada y manifiesto SHA-256.
+- Solo los ejemplos Pawn/Lua previstos; sin recopilación de gamemodes privadas.
+- No se produjo EXE: falta un compilador Windows en este entorno.
+
+## Paquete 1.0.0-rc12 (motor RC11)
+
+- Detección de Visual Studio 2022 y revisión de la receta Windows.
+
+## 1.0.0-rc11 — validación de diagnóstico UDP
+
+- Límite de 1200 bytes aplicado al paquete completo; validación de puerto y timeout.
+
+## 1.0.0-rc10 — diagnóstico de interoperabilidad
+- Cliente de consultas UDP de solo lectura, validación estricta y prueba de integración.
+- Compilación Linux actualizada; Windows pendiente de ejecución.
+
+## 1.0.0-rc9 — índice espacial y API dinámica
+
+- Índice de centros XY por cuatro bandas de alcance y dimensión para DYNAMIC/SCENE, índice especializado para CP.
+- Actualización de buckets al mover, cambiar alcance o ámbito, destruir y desconectar. Getters internos de entidades dinámicas const.
+- Siete nativas propias Nexus para posición, ámbito, alcance y conteo visible, en Pawn y Lua.
+- Tabla directa jugador por ID, limpieza y reutilización verificadas.
+- Comparación exhaustiva reproducible, pruebas UDP Pawn/Lua, compatibilidad del formato wire.
+- Sin integración directa de clientes legacy, sin binario Windows.
+
+## 1.0.0-rc8 — capturas coherentes de escena
+
+- SCENE/SCENEEND autenticados para ME1 y ME2 con páginas inmutables de entidades.
+- Estado ampliado de jugadores, vehículos, objetos clásicos y dinámicos.
+- Generación de jugador, invalidación por dimensión/caducidad, límites de memoria y frecuencia.
+- Cliente de diagnóstico: validación de páginas y reconciliación de IDs con generaciones.
+- Pruebas unitarias de límites y pruebas UDP con gamemodes Pawn/Lua; recetas Make, CMake y Windows actualizadas.
+- No modifica la API Pawn ni Lua ni añade transporte de juego legacy.
+
+## 1.0.0-rc7 — puente de UI autorizado y VM
+
+- Diálogos y GameText vía HTTP/ME2 en modo opt-in; respuesta hexadecimal
+  de diálogo al motor, control de generación, epoch y serial.
+- Diálogos de contraseña y demasiado grandes no se exportan.
+- Corrección de shifts AMX de ancho de celda, error de dominio ante conteos
+  inválidos; solucionado tiempo de expiración mayor al solicitado en GameText.
+- Pruebas de host Pawn con HTTP simulado, gateway real con Pawn/Lua,
+  y errores VM que no detienen el núcleo de servidor.
+
+## 1.0.0-rc6 — ocupación y estado de movimiento
+
+- 12 nuevas nativas Pawn y Lua, incluyendo gestión de asientos, velocidad,
+  parámetros, matrícula, inventario por ranura y acciones especiales.
+- Clientes nativos pasan asiento en ENTER y consultan VEHICLE/PLAYEREX;
+  conductor controla movimiento, pasajeros siguen posición y ocupación.
+- Pruebas reales UDP con tres sesiones y gamemode Pawn/Lua.
+
+## 1.0.0-rc5 — identidad del ejecutable y escena clásica
+
+- Nexus.exe como salida Windows (receta sin ejecutar); arranque Windows preparado.
+- 12 nativas de escena clásica en Pawn y Lua; integración UDP y callbacks.
+- Gateway ME2 con retransmisión, bytes extendidos y color de chat.
+- Auditoría de migración histórica ampliada; no se modificó PerfectRolRP.
+- Linux: pruebas de regresión y de escena clásica.
+
+## 1.0.0-rc4 — base de datos y red fiable
+- Conector MariaDB local opcional: API Pawn tipo R41, cache, charset, consultas asíncronas FIFO.
+- ME2: secuencia, retransmisión, respuesta duplicada sin efecto duplicado.
+- --check-config y bloqueo por defecto de bind no local.
+- No hay recogida automática de fuentes Pawn.
+- Persisten las limitaciones de interoperabilidad directa GTA y validación Windows.
+
+
+## 1.0.0-rc3 — NEXUS-MP
+- Marca NEXUS-MP, binario y demo de distribución.
+- 20 nativas Pawn adicionales: sscanf (subconjunto) y 19 de streaming; las 19 también en Lua.
+- Objetos, pickups, etiquetas, checkpoints; límites, filtrado, paginación, callbacks, limpieza por sesión.
+- Pruebas de compilación real Pawn, Lua y preservación de bytes extendidos; regresiones.
+- MySQL, transporte de juego legacy y ejecución Windows aún sin validar/implementar.
+
+## 1.0.0-rc2 — paquete de interoperabilidad experimental
+- 50 nombres de nativas nuevos en registro Pawn (total 147 incluyendo AMX core/float).
+- Cadenas, format/printf, TimerEx con argumentos copiados, consultas, vehículos extendidos.
+- Diálogos legacy paginados, mensajes de color y PlayerTextDraws en Pawn/Lua.
+- Gateway opcional de eventos HTTP local a ME1, filterscript compilable.
+- Auditoría estática de PerfectRolRP 1.0.1 y herramienta para fuentes Pawn.
+- 8 suites de prueba; conexión directa legacy y Windows todavía pendientes.
+
+## 1.0.0-rc1 — candidato local
+- Perfil de jugadores, economía, spawn, armas, daño y respawn.
+- Mensajes, comandos, diálogos con serial y HUD paginado vía ME1.
+- SQLite clave/valor, callbacks de guardado y persistencia tras reinicio.
+- Ejecución simultánea opt-in de Pawn y Lua con timers separados.
+- Nuevos comandos de cliente y pruebas integradas.
+- No hay interoperabilidad de juego legacy ni Windows validado.
+
+## 0.4.0
+- EntityStore de vehículos y objetos, dimensiones e interiores.
+- ME1 VIEW/STATE y ENTER/EXIT. Streaming paginado por distancia y dimensión.
+- 26 funciones de entidades y dimensiones en Pawn y Lua; callbacks de ocupación.
+- Gamemodes demo y cliente CLI actualizados.
+- Pruebas de múltiples sesiones, propiedad, paginación y límites de colecciones.
+
+## 0.3.0
+- VM AMX de 32 bits integrada, Pawn 3.10.11 y SDK inicial.
+- Carga AMX compacta/no compacta; seleccionar gamemode Pawn o Lua.
+- Nativas de jugadores, timers, logging y callbacks de Pawn.
+- Gamemode Pawn compilada, configuración y pruebas.
+- Cuota de opcodes y validación de cabecera preliminar.
+- CMake para C/C++ y CTest validado en Linux.
+- Se preservan Lua, ME1 y plugins propios.
+
+## 0.2.0
+- Lua 5.4, callbacks, timers y gamemode demo.
+
+## 0.1.0
+- Núcleo, red UDP, consultas legacy i/r/p, sesiones, ME1, consola y plugins.

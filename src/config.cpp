@@ -1,0 +1,69 @@
+#include "engine/config.hpp"
+#include <fstream>
+#include <charconv>
+#include <stdexcept>
+#include <unordered_set>
+namespace engine {
+static std::string trim(std::string s) {
+    auto a=s.find_first_not_of(" \t\r\n"), b=s.find_last_not_of(" \t\r\n");
+    return a==std::string::npos ? "" : s.substr(a,b-a+1);
+}
+static unsigned number(const std::string& s,unsigned lo,unsigned hi) {
+    unsigned n=0; auto [p,ec]=std::from_chars(s.data(),s.data()+s.size(),n);
+    if(ec!=std::errc{}||p!=s.data()+s.size()||n<lo||n>hi) throw std::runtime_error("Invalid number: "+s);
+    return n;
+}
+Config Config::load(const std::string& path) {
+    std::ifstream f(path); if(!f) throw std::runtime_error("Cannot open config: "+path);
+    Config c; std::string line; std::unordered_set<std::string> keys; unsigned index=0;
+    while(std::getline(f,line)) {
+        ++index; line=trim(line); if(line.empty()||line[0]=='#') continue;
+        auto pos=line.find('='); if(pos==std::string::npos) throw std::runtime_error("Expected key=value at line "+std::to_string(index));
+        auto k=trim(line.substr(0,pos)),v=trim(line.substr(pos+1));
+        if(!keys.insert(k).second) throw std::runtime_error("Duplicate config key: "+k);
+        if(k=="bind") c.bind=v;
+        else if(k=="port") c.port=static_cast<std::uint16_t>(number(v,1,65535));
+        else if(k=="max_players") c.maxPlayers=number(v,1,256);
+        else if(k=="tick_rate") c.tickRate=number(v,10,60);
+        else if(k=="timeout_seconds") c.timeoutSeconds=number(v,5,300);
+        else if(k=="stream_distance") c.streamDistance=number(v,50,1500);
+        else if(k=="hostname") c.hostname=v;
+        else if(k=="gamemode") c.gamemode=v;
+        else if(k=="language") c.language=v;
+        else if(k=="legacy_queries") {
+            if(v!="true"&&v!="false") throw std::runtime_error("legacy_queries must be true or false");
+            c.legacyQueries=v=="true";
+        }
+        else if(k=="legacy_player_queries"){
+            if(v!="true"&&v!="false")throw std::runtime_error("legacy_player_queries must be true or false");
+            c.legacyPlayerQueries=v=="true";
+        }
+        else if(k=="plugin") c.plugin=v;
+        else if(k=="lua_script") c.luaScript=v;
+        else if(k=="lua_library") c.luaLibrary=v;
+        else if(k=="pawn_script") c.pawnScript=v;
+        else if(k=="storage_path") c.storagePath=v;
+        else if(k=="storage_library") c.storageLibrary=v;
+        else if(k=="allow_remote_development"){if(v!="true"&&v!="false")throw std::runtime_error("allow_remote_development must be true or false");c.allowRemoteDevelopment=v=="true";}
+        else if(k=="mysql_library") c.mysqlLibrary=v;
+        else if(k=="mysql_enabled"){if(v!="true"&&v!="false")throw std::runtime_error("mysql_enabled must be true or false");c.mysqlEnabled=v=="true";}
+        else if(k=="dual_scripting") {
+            if(v!="true"&&v!="false")throw std::runtime_error("dual_scripting must be true or false");
+            c.dualScripting=v=="true";
+        }
+        else if(k=="combat") {
+            if(v!="true"&&v!="false")throw std::runtime_error("combat must be true or false");
+            c.combat=v=="true";
+        }
+        else throw std::runtime_error("Unknown config key: "+k);
+    }
+    for(const auto* s:{&c.hostname,&c.gamemode,&c.language}) {
+        if(s->empty()||s->size()>100||s->find_first_of("\r\n\0",0,3)!=std::string::npos)
+            throw std::runtime_error("Invalid server metadata");
+    }
+    if(!c.luaScript.empty()&&!c.pawnScript.empty()&&!c.dualScripting)throw std::runtime_error("Choose one gamemode: lua_script OR pawn_script");
+    if(c.bind!="127.0.0.1"&&!c.allowRemoteDevelopment)throw std::runtime_error("Non-loopback bind requires allow_remote_development=true; do not expose this development server to the public Internet");
+    if(c.mysqlEnabled&&c.pawnScript.empty())throw std::runtime_error("mysql_enabled requires pawn_script");
+    return c;
+}
+}

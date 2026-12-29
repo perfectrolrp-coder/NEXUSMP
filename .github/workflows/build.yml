@@ -1,0 +1,55 @@
+name: NEXUS-MP cross-build and native verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y liblua5.4-0 libsqlite3-0
+      - run: cmake -S . -B out -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build out -j 2
+      - run: ctest --test-dir out --output-on-failure
+  cross-windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ziglang==0.15.2
+      - name: Native PE32+ AMD64 cross-compilation
+        run: |
+          ZIG="$(python -c 'import ziglang,pathlib; print(pathlib.Path(ziglang.__file__).parent / "zig")')"
+          python tools/build-windows-zig.py --zig "$ZIG" --output out-cross-windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-MP-cross-windows-x64
+          path: |
+            out-cross-windows/Nexus.exe
+            out-cross-windows/pawncc.exe
+            out-cross-windows/sample-plugin.dll
+          if-no-files-found: error
+  native-windows:
+    needs: cross-windows
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: NEXUS-MP-cross-windows-x64
+          path: out-cross-windows
+      - name: Actual Windows startup, Pawn and protocol tests
+        run: python tools/test-windows-cross.py --bin out-cross-windows --build out-windows-test --output release/NEXUS-MP-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-MP-windows-x64-verified
+          path: release/NEXUS-MP-windows-x64.zip
+          if-no-files-found: error

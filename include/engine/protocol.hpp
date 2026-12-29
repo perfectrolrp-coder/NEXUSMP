@@ -1,0 +1,18 @@
+#pragma once
+#include "engine/config.hpp"
+#include "engine/world.hpp"
+#include <memory>
+#include <string>
+#include <string_view>
+namespace engine {
+class Protocol {
+public:
+    virtual ~Protocol()=default;
+    virtual const char* name() const=0;
+    virtual bool accepts(std::string_view packet) const=0;
+    virtual std::string handle(Peer peer,std::string_view packet,Clock::time_point now)=0;
+    virtual void tick(Clock::time_point){}
+};
+std::unique_ptr<Protocol> makeNative(World& world,bool combat=false);
+std::unique_ptr<Protocol> makeLegacyQuery(const Config& config,World& world);
+}

@@ -1,0 +1,97 @@
+# Inicio rápido — NEXUS-MP RC7
+
+Este paquete es una versión candidata de **desarrollo local**. No es un
+reemplazo estable de samp-server/omp-server. La conexión desde clientes
+SA-MP 0.3.7 / 0.3.DL y open.mp no está implementada.
+
+## Linux x86-64
+
+1. Descomprimir y abrir una terminal dentro de la carpeta.
+2. Arrancar Pawn (gamemode demo compilada):
+
+       chmod +x start-linux.sh release/linux-x86_64/engine-server release/linux-x86_64/pawncc
+       ./start-linux.sh pawn
+
+3. En otra terminal dentro de la misma carpeta:
+
+       python3 tools/native_client.py --name DevTester --drive --interactive
+
+4. Al entrar, ejecutar `command /help`, `profile`, `ui`, `resp 1 1 yes`,
+   `view`, `quit`. En la consola del servidor: `status`, `entities`, `players`, `quit`.
+
+Para ejecutar Lua: `./start-linux.sh lua`. Para Pawn y Lua simultáneos:
+`./start-linux.sh dual`. Las demos usan SQLite local (data/demo.sqlite).
+El modo `core` inicia sin gamemode.
+
+Los binarios precompilados requieren Linux x86-64 y bibliotecas del sistema
+compatibles; si no ejecutan, compilar con Make o CMake según README.
+
+## RC4: MySQL y red fiable
+
+- `./release/linux-x86_64/nexus-mp --config configs/server.cfg --check-config` valida configuración sin iniciar el motor.
+- `python3 tools/native_client.py --name DevTester --reliable --interactive` utiliza ME2.
+- MySQL/MariaDB opt-in: ver docs/mysql_api.md.
+
+## RC3: streaming y sscanf
+- `./start-linux.sh nexus`: demo compilada del SDK.
+- En el cliente Python interactivo escribe `pos 0 0 0`, `dynamic`,
+  `pos 5 0 0`, `pos 8 0 0`, `pickup 3` y `ui`.
+- Para código Pawn nuevo: `#include <nexus>`.
+- Los detalles y restricciones están en docs/nexus_compatibility.md.
+
+## RC2: SDK y puente conservados
+
+- `./start-linux.sh compat`: demo de las funciones estilo legacy, sin
+  cliente GTA. En cliente interactivo escribe `ldialog`, `ptd` y
+  `dresp 1 1 0 Information`. Consulta `ui` para ver los mensajes.
+- `./start-linux.sh bridge`: motor en puerto 7788 para un host legacy
+  separado. Instrucciones completas en bridge/README.md.
+- Para adaptar una gamemode, consulta docs/compatibility_api.md y el
+  análisis de PerfectRolRP en docs/perfectrolrp_audit.md.
+  
+## Windows x64
+
+RC14 incluye Nexus.exe x64 compilado de forma cruzada; falta verificar su ejecución nativa. Para recompilar, preparar Visual Studio 2022 con
+herramientas C/C++, CMake y Python 3. Abrir PowerShell desde la raíz y ejecutar:
+
+    .\tools\build-windows.ps1
+
+El script detecta Visual Studio, compila x64, ejecuta pruebas y verifica
+que Nexus.exe arranque con un AMX recién compilado. Si termina correctamente,
+genera release/NEXUS-MP-windows-x64.zip y copia los binarios a release/windows-x64.
+No se ha ejecutado en Windows en esta revisión.
+
+Iniciar con doble clic en start-windows.bat, o desde la raíz:
+
+    .\release\windows-x64\Nexus.exe --config configs\pawn-portable.cfg
+
+SQLite y Lua requieren DLL x64 compatibles y de confianza (no incluidas).
+Para incorporarlas y probar las rutas correspondientes, usar los parámetros
+-LuaDll y -SQLiteDll. Ver README.md.
+
+## Revisar gamemodes existentes
+
+La herramienta siguiente identifica nativas importadas por nombre sin
+ejecutar la gamemode:
+
+    python3 tools/audit_amx.py ruta/a/mi_gamemode.amx
+
+Nativas ausentes requieren adaptación. Incluso si los nombres coinciden,
+las firmas o semántica pueden ser distintas. PerfectRolRP y Vértice Roleplay
+no fueron ejecutadas ni verificadas contra este motor.
+
+## Seguridad
+
+Las demos escuchan en 127.0.0.1:7777. No cambiar a una interfaz pública ni
+abrir puertos de producción: no hay autenticación, cifrado, seguridad
+completa, física, ni interoperabilidad de juego legacy. Ver README y docs.
+
+## Capturas coherentes de escena (RC8)
+
+Con el servidor local en marcha, ejecuta:
+
+    python3 tools/native_client.py --reliable --interactive --name EscenaTester
+
+En la consola del cliente, escribe `scene`. Repite después de un segundo
+para ver entidades nuevas, retiradas y modificadas. El cliente de diagnóstico
+no renderiza modelos ni conecta con clientes de juego.
