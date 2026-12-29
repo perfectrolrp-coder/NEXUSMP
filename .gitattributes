@@ -1,0 +1,3 @@
+# Preserve Pawn source bytes, including legacy encodings and original line endings.
+*.pwn -text
+*.inc -text
