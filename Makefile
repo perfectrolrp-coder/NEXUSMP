@@ -10,7 +10,7 @@ AMX_OBJS := build/amx.o build/amxcore.o build/amxfloat.o
 PAWNCC_NAMES := pawncc libpawnc lstring memfile sc1 sc2 sc3 sc4 sc5 sc6 sc7 sci18n sclist scmemfil scstate scvars hashtable/wrap_hashtable
 PAWNCC_SRC := $(addprefix $(PAWN)/compiler/,$(addsuffix .c,$(PAWNCC_NAMES))) $(PAWN)/linux/binreloc.c
 PAWN_HDR := $(wildcard $(PAWN)/compiler/*.h $(PAWN)/compiler/hashtable/*.h $(PAWN)/amx/*.h $(PAWN)/linux/*.h)
-SOURCES := src/main.cpp src/config.cpp src/network.cpp src/world.cpp src/scene.cpp src/player_gameplay.cpp src/legacy_ui.cpp src/gameplay.cpp src/storage.cpp src/mysql.cpp src/entities.cpp src/streamer.cpp src/module.cpp src/timers.cpp src/scripting/lua_runtime.cpp src/scripting/pawn_runtime.cpp protocols/native.cpp protocols/legacy_query.cpp protocols/legacy_handshake.cpp protocols/legacy_reliability.cpp protocols/legacy_auth.cpp
+SOURCES := src/main.cpp src/config.cpp src/network.cpp src/world.cpp src/scene.cpp src/player_gameplay.cpp src/legacy_ui.cpp src/gameplay.cpp src/storage.cpp src/mysql.cpp src/entities.cpp src/streamer.cpp src/module.cpp src/timers.cpp src/scripting/lua_runtime.cpp src/scripting/pawn_runtime.cpp protocols/native.cpp protocols/legacy_query.cpp protocols/legacy_handshake.cpp protocols/legacy_reliability.cpp protocols/legacy_auth.cpp protocols/legacy_rpc.cpp
 HEADERS := $(wildcard include/engine/*.hpp include/engine/*.h include/engine/scripting/*.hpp src/scripting/*.inc)
 .PHONY: all test clean demo FORCE
 all: build/engine-server build/sample-plugin.so build/pawncc demo
@@ -50,6 +50,7 @@ test: all build/entity-unit build/scene-cache-unit build/spatial-index-unit
 	python3 tests/browser_integration.py build/engine-server
 	python3 tests/legacy_handshake_integration.py build/engine-server
 	python3 tests/legacy_auth_integration.py build/engine-server
+	python3 tests/legacy_join_integration.py build/engine-server build/pawncc
 	python3 tests/lua_integration.py build/engine-server || test $$? -eq 77
 	python3 tests/pawn_integration.py build/engine-server build/pawncc
 	python3 tests/entity_integration.py build/engine-server build/pawncc

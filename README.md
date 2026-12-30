@@ -1,4 +1,4 @@
-# NEXUS-MP — 1.0.0-rc18 (transporte y comprobación legacy experimental)
+# NEXUS-MP — 1.0.0-rc19 (ingreso de aplicación legacy experimental)
 
 Nombre del proyecto: NEXUS-MP. Se conserva engine-server como alias técnico compatible.
 
@@ -10,10 +10,10 @@ con sus avisos de licencia en third_party/pawn.
 
 ## Aviso de entrega
 
-RC18 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
+RC19 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
 No se debe anunciar como servidor SA-MP/open.mp jugable ni exponer a Internet:
 los transportes ME1/ME2 no tienen cifrado/autenticación de cuentas, control de físicas,
-anticheat completo o pruebas de producción. RC18 incorpora envío fiable acotado, comprobación de compatibilidad legacy y aceptación provisional del transporte; no permite todavía una sesión de juego.
+anticheat completo o pruebas de producción. RC19 agrega ingreso local por RPC 25 tras el transporte RC18; crea un jugador World y emite Connect a los runtimes, pero no inicializa ni sincroniza al cliente gráfico.
 La prioridad de una versión estable es la interoperabilidad real.
 
 ## Estado real
@@ -26,7 +26,8 @@ La prioridad de una versión estable es la interoperabilidad real.
 | Apertura UDP legacy de SA-MP 0.3.7 | Cookie + respuesta inicial; RC16 observada con cliente real, solo loopback |
 | Transporte legacy | Experimental: tramas no fragmentadas, ACK, retransmisiones acotadas. Recepción RC17 confirmada por el usuario. |
 | Comprobación de compatibilidad legacy | Experimental (RC18): desafío fresco, verificación de la respuesta y aceptación provisional del transporte; no identidad |
-| Conexión directa de juego SA-MP 0.3.7 / 0.3.DL y open.mp | Pendiente: ingreso de aplicación, RPC, sincronización y autenticación de cuenta |
+| Ingreso de aplicación legacy 0.3.7 (RPC 25) | Experimental RC19: versión 4057, nombre, token por endpoint, formato de serial, World y callback Pawn comprobados con peer sintético; solo loopback |
+| Conexión directa de juego SA-MP 0.3.7 / 0.3.DL y open.mp | Pendiente: inicialización, RPC de gameplay, sincronización y autenticación de cuenta; 0.3.DL no admitido aún |
 | Gateway opcional HTTP/ME2 con un host existente | Compilado; prueba extremo a extremo con host simulado, no host real |
 | Subconjunto SDK estilo legacy, cadenas y TimerEx Pawn | Implementado y probado |
 | PlayerTextDraws y diálogos legacy | Modelo y serialización ME1; sin interfaz gráfica |

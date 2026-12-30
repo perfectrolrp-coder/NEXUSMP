@@ -1,5 +1,13 @@
 # Cambios
 
+## 1.0.0-rc19 — ingreso de aplicación experimental
+
+- RPC legacy numérico 25 en envelope 20: lector acotado, versión 4057, token por endpoint, nombre ASCII permitido, formato de serial y extensión opcional de 32 bits.
+- Tras prueba del transporte y señal de llegada, crea un World player una sola vez y despacha Connect a los runtimes activos. Verificado con Pawn demo.
+- Rechaza nombres duplicados, cupo lleno, paquetes incompletos, intento por otro endpoint y versión 4062 (DL todavía pendiente). Sin volcar serial ni token.
+- Desconexión y vencimiento liberan exclusivamente la generación de jugador creada por el adaptador; token nativo no disponible.
+- legacy_join=true opt-in, solo loopback; almacenamiento persistente y MySQL deshabilitados. No es autenticación de cuenta, no incluye InitGame ni gameplay.
+
 ## 1.0.0-rc18 — comprobación legacy y envío fiable experimental
 
 - RC17 decodificó la solicitud real del cliente: secuencia 0, fiabilidad 8 y 8 bits de payload; preparó ACK.

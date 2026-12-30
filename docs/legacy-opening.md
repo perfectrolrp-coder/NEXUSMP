@@ -1,4 +1,4 @@
-# RC16 / RC17 / RC18: transporte UDP legacy experimental
+# RC16 / RC17 / RC18 / RC19: transporte UDP legacy experimental
 
 La consulta del navegador y el intento de conexión del juego son rutas
 distintas. El motor previo respondía a la primera. El adaptador independiente
@@ -81,3 +81,32 @@ no se llama OnPlayerConnect y no se despacha ningún RPC.
 La prueba de laboratorio usa un peer sintético y comprueba la aceptación,
 retransmisiones, ACK, rechazo de replay de otro endpoint e aislamiento.
 La prueba del cliente gráfico real de RC18 está pendiente.
+
+
+## RC19: RPC de ingreso de aplicación
+
+La interfaz pública [PlayerConnect RPC 25](https://github.com/openmultiplayer/open.mp/blob/master/Shared/NetCode/core.hpp)
+y [envelope RPC numérico](https://github.com/openmultiplayer/RakNet/blob/master/Source/RakPeer.cpp)
+define los campos de interoperabilidad. NEXUS-MP usa su lector independiente,
+con un límite de 1200 bits para este RPC; no vincula ninguna implementación
+externa. Se exige longitud exacta y fiabilidad, versión 4057, nombre válido,
+token de transporte XOR versión, serial hexadecimal con divisibilidad por
+1001, versión textual imprimible y, opcionalmente, una extensión uint32.
+El serial no se conserva ni registra y su formato no demuestra identidad.
+
+La opción legacy_join=true requiere legacy_auth=true y legacy_handshake=true.
+Está habilitada solo en la configuración Pawn portátil de laboratorio; no
+permite un bind público, MySQL o storage_path. El modo crea un jugador World
+cuando tiene tanto la llegada de transporte como el RPC válido, acepta su
+reordenamiento, emite Connect a los scripts vigentes y evita duplicados.
+El jugador no recibe un token de la interfaz nativa. No se realiza
+inicialización del cliente, no se envían eventos de juego ni se aceptan
+RPC adicionales. La sesión diagnóstica vence en diez segundos o se libera
+al recibir desconexión. La generación del jugador impide borrar una sesión
+nativa posterior por accidente.
+
+Prueba propia tests/legacy_join_integration.py: peer sintético, rechazo de
+versión DL, longitud, serial, token, nombres y capacidad, coexistencia nativa,
+callback Pawn, desconexión, vencimiento y aislamiento del token nativo.
+La interoperabilidad con el cliente real sigue pendiente. Siguiente etapa:
+serialización de InitGame, clases y spawn, seguida de sincronización.

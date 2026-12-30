@@ -16,6 +16,6 @@ public:
     virtual std::vector<Datagram> pollOutgoing(Clock::time_point){return {};}
 };
 std::unique_ptr<Protocol> makeNative(World& world,bool combat=false);
-std::unique_ptr<Protocol> makeLegacyHandshake(std::uint16_t port,bool auth=false);
+std::unique_ptr<Protocol> makeLegacyHandshake(const Config& config,World& world);
 std::unique_ptr<Protocol> makeLegacyQuery(const Config& config,World& world);
 }

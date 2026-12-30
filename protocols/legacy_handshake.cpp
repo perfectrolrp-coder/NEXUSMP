@@ -1,6 +1,7 @@
 #include "engine/protocol.hpp"
 #include "engine/legacy_reliability.hpp"
 #include "engine/legacy_auth.hpp"
+#include "engine/legacy_rpc.hpp"
 #include <array>
 #include <chrono>
 #include <iostream>
@@ -34,7 +35,7 @@ constexpr auto lifetime=std::chrono::seconds(10);
 constexpr std::size_t maxPending=128;
 constexpr unsigned cookieMask=0x6969;
 constexpr unsigned openRequest=0x18, openReply=0x19, openCookie=0x1a;
-constexpr unsigned connectionRequest=0x0b, authKey=0x0c, connectionAccepted=0x22, newIncoming=0x1e;
+constexpr unsigned connectionRequest=0x0b, authKey=0x0c, connectionAccepted=0x22, newIncoming=0x1e, rpc=0x14, disconnect=0x20;
 constexpr unsigned maxTransmissions=4;
 static unsigned byte(char c){return static_cast<unsigned char>(c);}
 static std::string twoByteValue(unsigned id,unsigned value){
@@ -57,11 +58,50 @@ class LegacyHandshake final:public Protocol {
         std::optional<std::uint16_t> transportIndex;
         std::uint16_t nextSequence=0;
         std::uint32_t joinToken=0;
+        bool joinRejected=false;
+        std::optional<legacy::JoinRequest> joinRequest;
+        std::uint64_t playerGeneration=0;
     };
     std::unordered_map<Peer,Opening,PeerHash> pending_;
     std::mt19937 random_{std::random_device{}()};
     const unsigned portMask_;
-    const bool authEnabled_;
+    const bool authEnabled_,joinEnabled_;
+    World& world_;
+    void dropPlayer(Peer peer,const Opening& state,const char* reason){
+        if(!state.playerGeneration)return;
+        auto* p=world_.get(peer);
+        if(p&&p->generation==state.playerGeneration)world_.leave(peer,reason);
+    }
+    void tryJoin(Peer peer,Opening& state,Clock::time_point now){
+        if(!state.joinRequest||!state.arrivalSeen||state.playerGeneration||state.failed)return;
+        // No native session token: the native text RPC path cannot use this player.
+        auto* player=world_.join(peer,state.joinRequest->name,"",now);
+        state.joinRequest.reset();
+        if(!player){
+            state.failed=true;state.tx.reset();
+            std::cout<<"[legacy] Application join refused (capacity, duplicate name or endpoint).\n";
+            return;
+        }
+        state.playerGeneration=player->generation;
+        state.deadline=now+lifetime;
+        state.tx.reset(); // A valid join implies receipt of transport acceptance.
+        std::cout<<"[legacy] RPC 25 validated; World player created (id="<<player->id
+                 <<"); script connect dispatched; client initialization pending.\n";
+    }
+    void receiveJoin(Peer peer,Opening& state,const legacy::Frame& frame,Clock::time_point now){
+        if(!joinEnabled_||!state.proofVerified||!state.acceptedSent||state.failed||
+            state.playerGeneration||state.joinRequest)return;
+        auto request=legacy::parseJoin(frame,state.joinToken);
+        if(!request){
+            if(!state.joinRejected){
+                state.joinRejected=true;
+                std::cout<<"[legacy] RPC envelope/join rejected or unsupported; no application admission.\n";
+            }
+            return;
+        }
+        state.joinRequest=std::move(request);
+        tryJoin(peer,state,now);
+    }
     static void append16(std::string& out,unsigned value){
         out.push_back(static_cast<char>(value&255));out.push_back(static_cast<char>((value>>8)&255));
     }
@@ -149,11 +189,19 @@ class LegacyHandshake final:public Protocol {
         }
     }
 public:
-    explicit LegacyHandshake(std::uint16_t port,bool auth):portMask_((port&255)^0xcc),authEnabled_(auth){}
+    explicit LegacyHandshake(const Config& config,World& world):portMask_((config.port&255)^0xcc),authEnabled_(config.legacyAuth),joinEnabled_(config.legacyJoin),world_(world){}
     const char* name()const override{return "legacy-udp-proof-experimental";}
     bool accepts(std::string_view input)const override{return input.size()>=2;}
     void tick(Clock::time_point now)override{
-        std::erase_if(pending_,[&](const auto& entry){return now>=entry.second.deadline;});
+        std::erase_if(pending_,[&](const auto& entry){
+            const auto& state=entry.second;
+            if(now>=state.deadline){dropPlayer(entry.first,state,"timeout");return true;}
+            if(state.playerGeneration){
+                auto* p=world_.get(entry.first);
+                return !p||p->generation!=state.playerGeneration;
+            }
+            return false;
+        });
     }
     std::vector<Datagram> pollOutgoing(Clock::time_point now)override{
         std::vector<Datagram> out;
@@ -184,7 +232,7 @@ public:
         if(body.empty())return {};
         auto it=pending_.find(peer);
         if(it!=pending_.end()&&now>=it->second.deadline){
-            pending_.erase(it);it=pending_.end();
+            dropPlayer(peer,it->second,"timeout");pending_.erase(it);it=pending_.end();
         }
         if(body.size()==3&&byte(body[0])==openRequest){
             unsigned response=byte(body[1])|(byte(body[2])<<8);
@@ -240,9 +288,15 @@ public:
                 if(authEnabled_&&!state.failed)beginProof(state,now);
             }
             if(authEnabled_&&frame.messageType==authKey)verifyProof(peer,state,frame,now);
-            if(frame.messageType==newIncoming&&frame.reliable()&&state.proofVerified&&state.acceptedSent&&!state.failed&&!state.arrivalSeen){
+            if(frame.messageType==newIncoming&&frame.reliable()&&frame.payloadBits==56&&state.proofVerified&&state.acceptedSent&&!state.failed&&!state.arrivalSeen){
                 state.arrivalSeen=true;
                 std::cout<<"[legacy] Client reported transport arrival; application join/RPC pending.\n";
+                tryJoin(peer,state,now);
+            }
+            if(frame.messageType==rpc)receiveJoin(peer,state,frame,now);
+            if(frame.messageType==disconnect&&frame.reliable()&&frame.payloadBits==8&&state.playerGeneration){
+                dropPlayer(peer,state,"quit");state.playerGeneration=0;
+                state.failed=true;state.tx.reset();state.joinRequest.reset();
             }
         }
         auto ack=legacy::makeAcknowledgements(*datagram);
@@ -250,13 +304,14 @@ public:
             state.acked=true;
             std::cout<<"[legacy] Reliable transport ACK prepared; no authenticated session.\n";
         }
-        // The legacy compatibility proof is not identity authentication.
-        // No World player, script callbacks, RPCs, or application admission.
+        // Only the opt-in RPC 25 path can admit a local World player.
+        // No in-game RPCs or account authentication; timeout removes this
+        // provisional application session until client initialization exists.
         return ack;
     }
 };
 }
-std::unique_ptr<Protocol> makeLegacyHandshake(std::uint16_t port,bool auth){
-    return std::make_unique<LegacyHandshake>(port,auth);
+std::unique_ptr<Protocol> makeLegacyHandshake(const Config& config,World& world){
+    return std::make_unique<LegacyHandshake>(config,world);
 }
 }
