@@ -4,6 +4,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from legacy_handshake_integration import (
     append_frame, compact, free_port, open_socket, pad, query, quiet, raw, send, start, u16bits,
@@ -61,6 +62,11 @@ with tempfile.TemporaryDirectory() as temp:
     cfg.write_text(f"port={port}\nlegacy_handshake=true\nlegacy_auth=true\nlegacy_join=true\n"
                    f"legacy_player_queries=true\nmax_players=2\npawn_script={demo}\n")
     p=start(cfg)
+    # Keep draining the server even after its ready line. A small Windows
+    # stdout pipe fills during multiple handshakes and can block socket writes.
+    output=[]
+    reader=threading.Thread(target=lambda: output.extend(p.stdout),daemon=True)
+    reader.start()
     try:
         with open_socket(port) as a,open_socket(port) as b,open_socket(port) as c:
             # No access before cookie, proof or acceptance.
@@ -97,7 +103,13 @@ with tempfile.TemporaryDirectory() as temp:
                 time.sleep(10.3);count(port,1)
             assert query("127.0.0.1",port,"r")["legacy_join"]=="experimental-rpc25"
     finally:
-        p.terminate();logs,_=p.communicate(timeout=5)
+        p.terminate()
+        p.wait(timeout=5)
+        reader.join(timeout=5)
+        assert not reader.is_alive()
+        logs="".join(output)
+        if sys.exc_info()[0] is not None:
+            print(logs,file=sys.stderr)
     assert logs.count("RPC 25 validated; World player created")==2,logs
     assert logs.count("Application join refused")==2,logs
     assert "Jugador conectado:" in logs and "Legacy_Test" in logs and "Expires" in logs,logs

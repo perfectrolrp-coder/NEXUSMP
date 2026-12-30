@@ -1,5 +1,10 @@
 # Cambios
 
+## Paquete 1.0.0-rc19.1 (motor RC19) — ajuste del test Windows
+
+- La prueba con varios endpoints llenaba una tubería stdout de 4 KiB y bloqueaba el servidor; reproducción exacta en Linux con tubería de 4 KiB.
+- Drenaje continuo del stdout durante la prueba. No modifica el motor ni reduce la cobertura.
+
 ## 1.0.0-rc19 — ingreso de aplicación experimental
 
 - RPC legacy numérico 25 en envelope 20: lector acotado, versión 4057, token por endpoint, nombre ASCII permitido, formato de serial y extensión opcional de 32 bits.
