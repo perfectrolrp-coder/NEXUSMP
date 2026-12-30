@@ -1,5 +1,8 @@
 #include "engine/legacy_rpc.hpp"
 #include <algorithm>
+#include <bit>
+#include <cmath>
+#include <limits>
 
 namespace engine::legacy {
 namespace {
@@ -49,6 +52,45 @@ public:
         return true;
     }
 };
+class Output {
+    std::string bytes_;
+    unsigned used_=0;
+public:
+    void bit(bool value){
+        if(used_%8==0)bytes_.push_back(0);
+        if(value)bytes_.back()=static_cast<char>(static_cast<unsigned char>(bytes_.back())|(1u<<(7-used_%8)));
+        ++used_;
+    }
+    void field(std::uint32_t value,unsigned width){
+        for(unsigned i=width;i>0;--i)bit((value>>(i-1))&1u);
+    }
+    void little(std::uint32_t value,unsigned bytes){
+        for(unsigned i=0;i<bytes;++i)field((value>>(8*i))&255u,8);
+    }
+    void real(float value){
+        static_assert(sizeof(float)==4&&std::numeric_limits<float>::is_iec559);
+        little(std::bit_cast<std::uint32_t>(value),4);
+    }
+    void compressed(std::uint32_t value){
+        // Leading zero bytes are flagged from most significant to least.
+        for(unsigned k=4;k>1;--k){
+            const bool zero=(value>>(8*(k-1)))==0;
+            bit(zero);
+            if(!zero){little(value,k);return;}
+        }
+        bit(value<16);field(value,value<16?4:8);
+    }
+    void append(const Output& from){
+        for(unsigned i=0;i<from.used_;++i)
+            bit((static_cast<unsigned char>(from.bytes_[i/8])>>(7-i%8))&1u);
+    }
+    RpcWire envelope(std::uint8_t id)const{
+        Output packet;
+        packet.little(20,1);packet.little(id,1);
+        packet.compressed(used_);packet.append(*this);
+        return {std::move(packet.bytes_),static_cast<std::uint16_t>(packet.used_)};
+    }
+};
 bool validName(std::string_view name){
     constexpr std::string_view punctuation="_[]()$@.=";
     return name.size()>=3&&name.size()<=24&&
@@ -95,4 +137,62 @@ std::optional<JoinRequest> parseJoin(const Frame& frame,std::uint32_t joinToken)
     if(bits.remaining())return {};
     return JoinRequest{std::move(name),version};
 }
+RpcWire makePlayerInit(unsigned playerId,std::string_view hostname,unsigned tickRate,
+    const VehicleModelFlags& models){
+    if(playerId>65535||hostname.empty()||tickRate<10||tickRate>60)return {};
+    // RPC 139 / PlayerInit: bit-level layout, public NetCode/core.hpp
+    // interface. Values are NEXUS-MP development policy, not SA-MP defaults.
+    Output data;
+    data.field(0,4); // zone labels, alternate animations, interior weapons, chat-radius limit
+    data.real(0.0f);
+    data.bit(false); // stunt bonuses off
+    data.real(70.0f);
+    data.field(0,3); // interior exits unchanged, LOS unchanged, automatic engine/lights
+    data.little(1,4); // one preview class (from the World player)
+    data.little(playerId,2);
+    data.bit(true); // name tags
+    data.little(0,4); // markers disabled until real replication
+    data.little(12,1);data.little(0,1); // neutral development time/weather
+    data.real(0.008f);
+    data.bit(true); // local adapter
+    data.little(0,4);data.bit(false); // no death money drop / instagib
+    const auto interval=1000u/tickRate;
+    for(unsigned i=0;i<3;++i)data.little(interval,4);
+    data.little(1,4);data.little(0,4); // multiplier, lag compensation off
+    hostname=hostname.substr(0,63);
+    data.little(static_cast<std::uint32_t>(hostname.size()),1);
+    for(unsigned char c:hostname)data.little(c,1);
+    for(auto model:models)data.little(model,1);
+    data.little(0,4); // vehicle friendly fire off (32-bit field)
+    return data.envelope(139);
+}
+std::optional<std::uint16_t> parseClassRequest(const Frame& frame){
+    if(!frame.reliable()||frame.messageType!=20||frame.payloadBits<16||
+       frame.payloadBits>64||frame.payload.size()!=(frame.payloadBits+7u)/8u)return {};
+    Bits bits(frame.payload,frame.payloadBits);
+    std::uint32_t type,id,count,index;
+    if(!bits.read(8,type)||type!=20||!bits.read(8,id)||id!=128||
+       !bits.compressed32(count)||count!=16||bits.remaining()!=16||
+       !bits.le(2,index))return {};
+    return static_cast<std::uint16_t>(index);
+}
+RpcWire makeClassPreview(unsigned classId,const Gameplay& game){
+    // RPC 128 response, public NetCode/class.hpp, 0.3.7 variant (no DL field).
+    // Refuse classes other than the single demo class and incompatible skins.
+    const bool allowed=classId==0&&game.spawnSkin<=311&&
+        std::isfinite(game.spawn.x)&&std::isfinite(game.spawn.y)&&
+        std::isfinite(game.spawn.z)&&std::isfinite(game.spawnAngle)&&
+        game.spawnAngle>=0&&game.spawnAngle<360;
+    Output data;
+    data.little(allowed?1:0,1);
+    data.little(255,1); // no team
+    data.little(allowed?game.spawnSkin:0,4);
+    data.little(0,1); // reserved
+    const auto pos=allowed?game.spawn:Position{};
+    data.real(pos.x);data.real(pos.y);data.real(pos.z);
+    data.real(allowed?game.spawnAngle:0.0f);
+    for(unsigned i=0;i<6;++i)data.little(0,4); // no weapons granted in preview
+    return data.envelope(128);
+}
+
 }

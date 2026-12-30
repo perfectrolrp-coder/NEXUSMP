@@ -1,5 +1,13 @@
 # Cambios
 
+## 1.0.0-rc20 — InitGame y previsualización de clase legacy
+
+- RPC 139 con campos de inicialización bit a bit, nombre acotado, ID World, configuración local de tick, y 212 indicadores de modelos de vehículo; no incluye assets.
+- Envío fiable ordenado en canal RPC 2, conserva el número exacto de bits y mantiene secuencia/índice durante retransmisiones.
+- RPC 128: acepta una clase diagnóstica (0) con posición, skin y ángulo establecidos por los runtimes; prueba Pawn demo y Lua demo. Rechazo de clases no soportadas, duplicados, respuestas en cola y limpieza al agotar entrega.
+- legacy_init=true es opt-in y requiere legacy_join=true. Solo loopback, sin almacenamiento persistente, sin cuenta, sin autorización de spawn ni sincronización.
+- No se han ejecutado clientes gráficos reales; alcance experimental de laboratorio.
+
 ## Paquete 1.0.0-rc19.1 (motor RC19) — ajuste del test Windows
 
 - La prueba con varios endpoints llenaba una tubería stdout de 4 KiB y bloqueaba el servidor; reproducción exacta en Linux con tubería de 4 KiB.

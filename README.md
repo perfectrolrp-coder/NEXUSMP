@@ -1,4 +1,4 @@
-# NEXUS-MP — 1.0.0-rc19 (ingreso de aplicación legacy experimental)
+# NEXUS-MP — 1.0.0-rc20 (InitGame y clase legacy experimental)
 
 Nombre del proyecto: NEXUS-MP. Se conserva engine-server como alias técnico compatible.
 
@@ -10,10 +10,10 @@ con sus avisos de licencia en third_party/pawn.
 
 ## Aviso de entrega
 
-RC19 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
+RC20 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
 No se debe anunciar como servidor SA-MP/open.mp jugable ni exponer a Internet:
 los transportes ME1/ME2 no tienen cifrado/autenticación de cuentas, control de físicas,
-anticheat completo o pruebas de producción. RC19 agrega ingreso local por RPC 25 tras el transporte RC18; crea un jugador World y emite Connect a los runtimes, pero no inicializa ni sincroniza al cliente gráfico.
+anticheat completo o pruebas de producción. RC20 agrega el envío experimental de InitGame (139) y previsualización de una clase (128) tras el ingreso RC19. Las pruebas son de protocolo con clientes sintéticos; no se ha demostrado la inicialización gráfica ni el gameplay.
 La prioridad de una versión estable es la interoperabilidad real.
 
 ## Estado real
@@ -27,7 +27,8 @@ La prioridad de una versión estable es la interoperabilidad real.
 | Transporte legacy | Experimental: tramas no fragmentadas, ACK, retransmisiones acotadas. Recepción RC17 confirmada por el usuario. |
 | Comprobación de compatibilidad legacy | Experimental (RC18): desafío fresco, verificación de la respuesta y aceptación provisional del transporte; no identidad |
 | Ingreso de aplicación legacy 0.3.7 (RPC 25) | Experimental RC19: versión 4057, nombre, token por endpoint, formato de serial, World y callback Pawn comprobados con peer sintético; solo loopback |
-| Conexión directa de juego SA-MP 0.3.7 / 0.3.DL y open.mp | Pendiente: inicialización, RPC de gameplay, sincronización y autenticación de cuenta; 0.3.DL no admitido aún |
+| InitGame / clase 0 (RPC 139/128) | Experimental RC20: bits exactos, entrega fiable ordenada y spawn leído del World; pruebas sintéticas con Pawn y Lua en Linux |
+| Conexión directa de juego SA-MP 0.3.7 / 0.3.DL y open.mp | Pendiente: confirmación del cliente real, autorización de spawn, RPC de gameplay, sincronización y autenticación de cuenta; 0.3.DL no admitido aún |
 | Gateway opcional HTTP/ME2 con un host existente | Compilado; prueba extremo a extremo con host simulado, no host real |
 | Subconjunto SDK estilo legacy, cadenas y TimerEx Pawn | Implementado y probado |
 | PlayerTextDraws y diálogos legacy | Modelo y serialización ME1; sin interfaz gráfica |

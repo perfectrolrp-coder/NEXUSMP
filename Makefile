@@ -51,6 +51,7 @@ test: all build/entity-unit build/scene-cache-unit build/spatial-index-unit
 	python3 tests/legacy_handshake_integration.py build/engine-server
 	python3 tests/legacy_auth_integration.py build/engine-server
 	python3 tests/legacy_join_integration.py build/engine-server build/pawncc
+	python3 tests/legacy_init_integration.py build/engine-server build/pawncc
 	python3 tests/lua_integration.py build/engine-server || test $$? -eq 77
 	python3 tests/pawn_integration.py build/engine-server build/pawncc
 	python3 tests/entity_integration.py build/engine-server build/pawncc

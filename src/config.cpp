@@ -34,6 +34,10 @@ Config Config::load(const std::string& path) {
             if(v!="true"&&v!="false") throw std::runtime_error("legacy_queries must be true or false");
             c.legacyQueries=v=="true";
         }
+        else if(k=="legacy_init"){
+            if(v!="true"&&v!="false")throw std::runtime_error("legacy_init must be true or false");
+            c.legacyInit=v=="true";
+        }
         else if(k=="legacy_join"){
             if(v!="true"&&v!="false")throw std::runtime_error("legacy_join must be true or false");
             c.legacyJoin=v=="true";
@@ -75,6 +79,7 @@ Config Config::load(const std::string& path) {
     }
     if(!c.luaScript.empty()&&!c.pawnScript.empty()&&!c.dualScripting)throw std::runtime_error("Choose one gamemode: lua_script OR pawn_script");
     if(c.bind!="127.0.0.1"&&!c.allowRemoteDevelopment)throw std::runtime_error("Non-loopback bind requires allow_remote_development=true; do not expose this development server to the public Internet");
+    if(c.legacyInit&&!c.legacyJoin)throw std::runtime_error("legacy_init requires legacy_join=true");
     if(c.legacyJoin&&!c.legacyAuth)throw std::runtime_error("legacy_join requires legacy_auth=true");
     if(c.legacyJoin&&(c.mysqlEnabled||!c.storagePath.empty()))throw std::runtime_error("legacy_join is experimental; disable persistent storage and MySQL");
     if(c.legacyAuth&&!c.legacyHandshake)throw std::runtime_error("legacy_auth requires legacy_handshake=true");

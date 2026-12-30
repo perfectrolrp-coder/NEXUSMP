@@ -3,6 +3,7 @@
 #include "engine/legacy_auth.hpp"
 #include "engine/legacy_rpc.hpp"
 #include <array>
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <random>
@@ -42,11 +43,13 @@ static std::string twoByteValue(unsigned id,unsigned value){
     return {static_cast<char>(id),static_cast<char>(value&255),static_cast<char>(value>>8)};
 }
 class LegacyHandshake final:public Protocol {
+    enum class TxPurpose { Challenge, Acceptance, InitGame, ClassPreview };
     struct Transmission {
         std::uint16_t sequence;
         std::string wire;
         Clock::time_point due;
         unsigned attempts=0;
+        TxPurpose purpose;
     };
     struct Opening {
         unsigned cookie;
@@ -61,16 +64,80 @@ class LegacyHandshake final:public Protocol {
         bool joinRejected=false;
         std::optional<legacy::JoinRequest> joinRequest;
         std::uint64_t playerGeneration=0;
+        bool initSent=false,initConfirmed=false;
+        std::uint16_t nextRpcOrder=0;
+        std::vector<std::uint16_t> classSequences;
+        std::optional<std::uint16_t> deferredClass;
     };
     std::unordered_map<Peer,Opening,PeerHash> pending_;
     std::mt19937 random_{std::random_device{}()};
     const unsigned portMask_;
-    const bool authEnabled_,joinEnabled_;
+    const bool authEnabled_,joinEnabled_,initEnabled_;
+    const std::string hostname_;
+    const unsigned tickRate_;
     World& world_;
     void dropPlayer(Peer peer,const Opening& state,const char* reason){
         if(!state.playerGeneration)return;
         auto* p=world_.get(peer);
         if(p&&p->generation==state.playerGeneration)world_.leave(peer,reason);
+    }
+    Player* currentPlayer(Peer peer,const Opening& state){
+        if(!state.playerGeneration)return nullptr;
+        auto* p=world_.get(peer);
+        return p&&p->generation==state.playerGeneration?p:nullptr;
+    }
+    void progress(Peer peer,Opening& state,Clock::time_point now){
+        if(auto* p=currentPlayer(peer,state)){
+            p->seen=now;
+            state.deadline=now+lifetime;
+        }
+    }
+    void failLocal(Peer peer,Opening& state,const char* reason){
+        dropPlayer(peer,state,reason);
+        state.playerGeneration=0;
+        state.failed=true;state.tx.reset();state.deferredClass.reset();
+    }
+    bool queueRpc(Opening& state,legacy::RpcWire packet,TxPurpose purpose,Clock::time_point now){
+        if(state.tx)return false;
+        auto wire=legacy::makeReliableOrderedFrame(state.nextSequence,packet.bytes,packet.bits,2,state.nextRpcOrder);
+        if(wire.empty())return false;
+        auto seq=state.nextSequence++;
+        ++state.nextRpcOrder;
+        state.tx=Transmission{seq,std::move(wire),now,0,purpose};
+        return true;
+    }
+    void preview(Peer peer,Opening& state,std::uint16_t index,Clock::time_point now){
+        auto* p=currentPlayer(peer,state);
+        if(!p||!queueRpc(state,legacy::makeClassPreview(index,p->game),TxPurpose::ClassPreview,now)){
+            failLocal(peer,state,"timeout");return;
+        }
+        progress(peer,state,now);
+        std::cout<<"[legacy] RPC 128 class preview queued; requested index="<<index<<". No spawn authorization.\n";
+    }
+    void confirmInit(Peer peer,Opening& state,Clock::time_point now,bool ack){
+        if(state.initConfirmed)return;
+        state.initConfirmed=true;
+        progress(peer,state,now);
+        if(ack)std::cout<<"[legacy] RPC 139 InitGame transport ACK confirmed (not graphical readiness).\n";
+        else std::cout<<"[legacy] RPC 139 InitGame progress inferred from class request; no explicit ACK.\n";
+    }
+    void receiveClass(Peer peer,Opening& state,const legacy::Frame& frame,Clock::time_point now){
+        if(!initEnabled_||state.failed||!state.initSent||!currentPlayer(peer,state))return;
+        auto index=legacy::parseClassRequest(frame);
+        if(!index)return;
+        // One bounded class-preview pipeline. Reliable duplicate frames never
+        // reapply class selection or replace the current retransmission.
+        if(std::find(state.classSequences.begin(),state.classSequences.end(),frame.sequence)!=state.classSequences.end()||
+           state.classSequences.size()>=32)return;
+        if(state.tx&&state.tx->purpose==TxPurpose::ClassPreview&&state.deferredClass)return;
+        state.classSequences.push_back(frame.sequence);
+        if(state.tx&&state.tx->purpose==TxPurpose::InitGame){
+            state.tx.reset(); // Application progress indicates receipt of InitGame.
+            confirmInit(peer,state,now,false);
+        }
+        if(!state.initConfirmed)return;
+        if(state.tx){state.deferredClass=*index;return;}
+        preview(peer,state,*index,now);
     }
     void tryJoin(Peer peer,Opening& state,Clock::time_point now){
         if(!state.joinRequest||!state.arrivalSeen||state.playerGeneration||state.failed)return;
@@ -87,6 +154,15 @@ class LegacyHandshake final:public Protocol {
         state.tx.reset(); // A valid join implies receipt of transport acceptance.
         std::cout<<"[legacy] RPC 25 validated; World player created (id="<<player->id
                  <<"); script connect dispatched; client initialization pending.\n";
+        if(initEnabled_){
+            legacy::VehicleModelFlags models{};
+            for(const auto& [id,v]:world_.entities().vehicles())
+                if(v.model>=400&&v.model<=611)models[v.model-400]=1;
+            if(!queueRpc(state,legacy::makePlayerInit(player->id,hostname_,tickRate_,models),TxPurpose::InitGame,now)){
+                failLocal(peer,state,"timeout");return;
+            }
+            std::cout<<"[legacy] RPC 139 InitGame queued; one local class preview, no gameplay.\n";
+        }
     }
     void receiveJoin(Peer peer,Opening& state,const legacy::Frame& frame,Clock::time_point now){
         if(!joinEnabled_||!state.proofVerified||!state.acceptedSent||state.failed||
@@ -108,9 +184,9 @@ class LegacyHandshake final:public Protocol {
     static void append32(std::string& out,std::uint32_t value){
         for(unsigned i=0;i<4;++i)out.push_back(static_cast<char>((value>>(8*i))&255));
     }
-    void queue(Opening& state,std::string_view payload,Clock::time_point now){
+    void queue(Opening& state,std::string_view payload,TxPurpose purpose,Clock::time_point now){
         auto sequence=state.nextSequence++;
-        state.tx=Transmission{sequence,legacy::makeReliableFrame(sequence,payload),now};
+        state.tx=Transmission{sequence,legacy::makeReliableFrame(sequence,payload),now,0,purpose};
     }
     std::string freshChallenge(){
         constexpr char hex[]="0123456789ABCDEF";
@@ -124,7 +200,7 @@ class LegacyHandshake final:public Protocol {
         state.challenge=freshChallenge();
         std::string payload{static_cast<char>(authKey),static_cast<char>(state.challenge.size()+1)};
         payload+=state.challenge;payload.push_back(0);
-        queue(state,payload,now);
+        queue(state,payload,TxPurpose::Challenge,now);
         std::cout<<"[legacy] Compatibility challenge queued (not account authentication).\n";
     }
     std::optional<std::uint16_t> reserveTransportIndex() const{
@@ -159,7 +235,7 @@ class LegacyHandshake final:public Protocol {
         append16(accepted,peer.port);
         append16(accepted,*state.transportIndex);
         append32(accepted,state.joinToken);
-        queue(state,accepted,now);
+        queue(state,accepted,TxPurpose::Acceptance,now);
         std::cout<<"[legacy] Compatibility proof verified; transport acceptance queued (no World player).\n";
     }
     std::string decode(std::string_view input) const {
@@ -189,7 +265,7 @@ class LegacyHandshake final:public Protocol {
         }
     }
 public:
-    explicit LegacyHandshake(const Config& config,World& world):portMask_((config.port&255)^0xcc),authEnabled_(config.legacyAuth),joinEnabled_(config.legacyJoin),world_(world){}
+    explicit LegacyHandshake(const Config& config,World& world):portMask_((config.port&255)^0xcc),authEnabled_(config.legacyAuth),joinEnabled_(config.legacyJoin),initEnabled_(config.legacyInit),hostname_(config.hostname),tickRate_(config.tickRate),world_(world){}
     const char* name()const override{return "legacy-udp-proof-experimental";}
     bool accepts(std::string_view input)const override{return input.size()>=2;}
     void tick(Clock::time_point now)override{
@@ -209,15 +285,18 @@ public:
             if(!state.tx||state.failed||now>=state.deadline||now<state.tx->due)continue;
             auto& tx=*state.tx;
             if(tx.attempts>=maxTransmissions){
-                state.tx.reset();state.failed=true;state.challenge.clear();
-                std::cout<<"[legacy] Reliable transport delivery timed out; session not admitted.\n";
+                const bool admitted=state.playerGeneration!=0;
+                failLocal(peer,state,"timeout");state.challenge.clear();
+                std::cout<<"[legacy] Reliable transport delivery timed out; "
+                         <<(admitted?"provisional World player removed.":"session not admitted.")<<"\n";
                 continue;
             }
             if(tx.wire.empty())continue;
             out.push_back({peer,tx.wire});
             if(tx.attempts==0){
-                if(tx.sequence==0)state.challengeSent=true;
-                if(tx.sequence==1)state.acceptedSent=true;
+                if(tx.purpose==TxPurpose::Challenge)state.challengeSent=true;
+                if(tx.purpose==TxPurpose::Acceptance)state.acceptedSent=true;
+                if(tx.purpose==TxPurpose::InitGame)state.initSent=true;
                 std::cout<<"[legacy] Reliable outbound frame queued for UDP send; sequence="<<tx.sequence<<".\n";
             }else if(tx.attempts==1){
                 std::cout<<"[legacy] Reliable outbound frame retransmitted; sequence="<<tx.sequence<<".\n";
@@ -278,8 +357,17 @@ public:
                      <<", payload bits="<<datagram->frames.front().payloadBits<<".\n";
         }
         if(state.tx&&state.tx->attempts>0&&datagram->acknowledges(state.tx->sequence)){
+            const auto purpose=state.tx->purpose;
             std::cout<<"[legacy] Client ACK confirmed server sequence="<<state.tx->sequence<<".\n";
             state.tx.reset();
+            if(purpose==TxPurpose::InitGame)confirmInit(peer,state,now,true);
+            if(purpose==TxPurpose::ClassPreview){
+                progress(peer,state,now);
+                if(state.deferredClass){
+                    auto index=*state.deferredClass;state.deferredClass.reset();
+                    preview(peer,state,index,now);
+                }
+            }
         }
         for(const auto& frame:datagram->frames){
             if(frame.messageType==connectionRequest&&frame.reliable()&&frame.payloadBits==8&&!state.requestSeen){
@@ -293,10 +381,13 @@ public:
                 std::cout<<"[legacy] Client reported transport arrival; application join/RPC pending.\n";
                 tryJoin(peer,state,now);
             }
-            if(frame.messageType==rpc)receiveJoin(peer,state,frame,now);
+            if(frame.messageType==rpc){
+                if(state.playerGeneration)receiveClass(peer,state,frame,now);
+                else receiveJoin(peer,state,frame,now);
+            }
             if(frame.messageType==disconnect&&frame.reliable()&&frame.payloadBits==8&&state.playerGeneration){
                 dropPlayer(peer,state,"quit");state.playerGeneration=0;
-                state.failed=true;state.tx.reset();state.joinRequest.reset();
+                state.failed=true;state.tx.reset();state.joinRequest.reset();state.deferredClass.reset();
             }
         }
         auto ack=legacy::makeAcknowledgements(*datagram);
@@ -304,9 +395,9 @@ public:
             state.acked=true;
             std::cout<<"[legacy] Reliable transport ACK prepared; no authenticated session.\n";
         }
-        // Only the opt-in RPC 25 path can admit a local World player.
-        // No in-game RPCs or account authentication; timeout removes this
-        // provisional application session until client initialization exists.
+        // The opt-in RPC 25 path admits a transient local World player.
+        // RC20 can send InitGame and a class preview, not authorize spawn,
+        // synchronize gameplay, or authenticate an account.
         return ack;
     }
 };

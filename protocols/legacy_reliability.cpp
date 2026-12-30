@@ -128,6 +128,17 @@ std::string makeReliableFrame(std::uint16_t sequence,std::string_view payload){
     writer.compact16(static_cast<unsigned>(payload.size()*8));writer.aligned(payload);
     return writer.finish();
 }
+std::string makeReliableOrderedFrame(std::uint16_t sequence,std::string_view payload,
+    std::uint16_t payloadBits,std::uint8_t channel,std::uint16_t order){
+    if(!payloadBits||payload.size()>512||payload.size()!=(payloadBits+7u)/8u||channel>31)return {};
+    // The bitstream has no semantic data in its final unused low bits.
+    const auto unused=(8-payloadBits%8)%8;
+    if(unused&&(static_cast<unsigned char>(payload.back())&((1u<<unused)-1)))return {};
+    Writer writer;writer.bits(1,0);writer.le16(sequence);writer.bits(4,9);
+    writer.bits(5,channel);writer.le16(order);writer.bits(1,0);
+    writer.compact16(payloadBits);writer.aligned(payload);
+    return writer.finish();
+}
 std::string makeAcknowledgements(const Datagram& datagram){
     std::vector<unsigned> ids;
     for(auto frame:datagram.frames)if(frame.reliable())ids.push_back(frame.sequence);

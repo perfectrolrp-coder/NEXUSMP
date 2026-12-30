@@ -1,4 +1,4 @@
-# RC16 / RC17 / RC18 / RC19: transporte UDP legacy experimental
+# RC16 / RC17 / RC18 / RC19 / RC20: transporte UDP legacy experimental
 
 La consulta del navegador y el intento de conexión del juego son rutas
 distintas. El motor previo respondía a la primera. El adaptador independiente
@@ -110,3 +110,39 @@ versión DL, longitud, serial, token, nombres y capacidad, coexistencia nativa,
 callback Pawn, desconexión, vencimiento y aislamiento del token nativo.
 La interoperabilidad con el cliente real sigue pendiente. Siguiente etapa:
 serialización de InitGame, clases y spawn, seguida de sincronización.
+
+## RC20: InitGame y previsualización de una clase
+
+Implementación propia del formato público de [RPC 139 PlayerInit](https://github.com/openmultiplayer/open.mp/blob/master/Shared/NetCode/core.hpp)
+y [RPC 128 PlayerRequestClass](https://github.com/openmultiplayer/open.mp/blob/master/Shared/NetCode/class.hpp),
+del envelope RPC numérico y de la fiabilidad ordenada legacy. Los valores
+de política de juego son propios de NEXUS-MP: doce horas, clima cero,
+gravedad 0.008, marcadores y lag compensation deshabilitados y periodo
+de envío inicial derivado del tick_rate. El nombre de host se limita a
+63 bytes, sin recodificar. Se informan 212 indicadores de presencia de
+modelos 400..611 en World; no se envían objetos ni vehículos al cliente.
+
+El mecanismo se activa con legacy_init=true (requiere legacy_join=true)
+en la configuración Pawn portátil; conserva todas las restricciones RC19.
+Al admitir RPC 25, se envía InitGame con el ID World asignado y una única
+clase diagnóstica. El nuevo escritor conserva longitudes no alineadas,
+usa fiabilidad ordenada 9, canal RPC 2 e índice de orden por endpoint,
+sin modificar el escritor de apertura. Los ACK cancelan únicamente el
+mensaje pendiente transmitido y las retransmisiones conservan los bytes.
+Una solicitud de clase válida después del envío permite inferir progreso
+si el ACK de InitGame se perdió (se registra como inferencia, no ACK).
+La clase 0 usa posición, skin y ángulo de spawn definidos por el script
+OnPlayerConnect. Se rechazan índices no admitidos y modelos incompatibles
+con el rango legacy. Se suprimen solicitudes fiables repetidas; se conserva
+como máximo una solicitud de clase diferida y 32 secuencias de clase.
+No autoriza spawn, no concede armas ni replica estado. El jugador permanece
+provisional: diez segundos sin progreso o agotamiento de retransmisiones
+liberan su generación World, y también se admite desconexión.
+
+La prueba tests/legacy_init_integration.py usa un decoder independiente para
+validar todos los campos y los bits exactos, dos endpoints, orden, retransmisión,
+ACK explícito y perdido, solicitudes malformadas, duplicadas y diferidas,
+denegación de clase, vencimiento y callback Pawn/Lua (Lua requiere biblioteca).
+No equivale a una prueba del cliente gráfico real. Siguiente etapa:
+autorización de spawn, callback de spawn y sincronización mínima, tras validar
+la interoperabilidad real de InitGame/clase.
