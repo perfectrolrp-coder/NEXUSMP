@@ -1,5 +1,20 @@
 # Cambios
 
+## 1.0.0-rc16 — apertura UDP legacy experimental
+
+- Negociación inicial con cookie de 16 bits, verificación de checksum y respuesta de apertura.
+- Estado temporal por endpoint, 128 aperturas simultáneas como máximo y vencimiento de 10 segundos.
+- Solo loopback y activación explícita; no crea jugadores, autentica ni habilita RPC o gameplay.
+- Prueba UDP integrada en Linux y en la receta de validación Windows; preserva los bytes de Pawn.
+
+## Paquete 1.0.0-rc15 (motor RC11) — Windows nativo verificado
+
+- Los tres binarios provienen del artefacto probado en GitHub Actions, commit f7cf50bf5b8076e8427788d5984d4200091325b8.
+- 14/14 integraciones Windows Server 2022; arranque, compilación Pawn y cierre desde el ZIP final de CI.
+- Mantiene el alcance de RC14, sin cambios del motor o SDK.
+- DLL opcionales de Lua, SQLite y MariaDB no incluidas ni probadas en Windows.
+- .gitattributes preserva bytes y fin de línea de .pwn/.inc; paquete completo mantiene fuentes originales.
+
 ## Paquete 1.0.0-rc14 (motor RC11) — primeros binarios Windows x64
 
 - Compilación cruzada Zig 0.15.2 de Nexus.exe, pawncc.exe y sample-plugin.dll.

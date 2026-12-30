@@ -14,5 +14,6 @@ public:
     virtual void tick(Clock::time_point){}
 };
 std::unique_ptr<Protocol> makeNative(World& world,bool combat=false);
+std::unique_ptr<Protocol> makeLegacyHandshake(std::uint16_t port);
 std::unique_ptr<Protocol> makeLegacyQuery(const Config& config,World& world);
 }

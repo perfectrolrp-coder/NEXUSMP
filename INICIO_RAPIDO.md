@@ -51,7 +51,7 @@ compatibles; si no ejecutan, compilar con Make o CMake según README.
   
 ## Windows x64
 
-RC14 incluye Nexus.exe x64 compilado de forma cruzada; falta verificar su ejecución nativa. Para recompilar, preparar Visual Studio 2022 con
+RC15 incluyó Nexus.exe x64 compilado de forma cruzada y probado en Windows Server 2022. RC16 incorpora cambios del motor: consulta el informe de pruebas de esta entrega. Para recompilar, preparar Visual Studio 2022 con
 herramientas C/C++, CMake y Python 3. Abrir PowerShell desde la raíz y ejecutar:
 
     .\tools\build-windows.ps1
@@ -95,3 +95,13 @@ Con el servidor local en marcha, ejecuta:
 En la consola del cliente, escribe `scene`. Repite después de un segundo
 para ver entidades nuevas, retiradas y modificadas. El cliente de diagnóstico
 no renderiza modelos ni conecta con clientes de juego.
+
+
+## Prueba RC16 con SA-MP 0.3.7-R2
+
+Cierra la instancia anterior, extrae RC16 en una carpeta nueva y ejecuta
+`start-windows.bat`. Conecta a 127.0.0.1:7777 desde el cliente instalado.
+En la consola busca las líneas [legacy]: cookie issued, cookie verified
+y post-open datagram observed. Si el cliente sigue reintentando, esas líneas
+identifican hasta qué etapa llegó la negociación. No publiques capturas
+de credenciales ni datagramas brutos. Todavía no se admite el ingreso al juego.

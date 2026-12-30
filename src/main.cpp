@@ -37,6 +37,7 @@ public:
     explicit Server(engine::Config config):config_(std::move(config)),world_(config_.maxPlayers,config_.streamDistance),socket_(config_.bind,config_.port){
         protocols_.push_back(engine::makeNative(world_,config_.combat));
         if(config_.legacyQueries)protocols_.push_back(engine::makeLegacyQuery(config_,world_));
+        if(config_.legacyHandshake)protocols_.push_back(engine::makeLegacyHandshake(config_.port));
         world_.storage().open(config_.storagePath,config_.storageLibrary);
         module_.load(config_.plugin);
         if(!config_.pawnScript.empty())pawn_=engine::makePawnRuntime(world_,pawnTimers_,config_.mysqlEnabled,config_.mysqlLibrary);
@@ -70,6 +71,7 @@ public:
     void run(unsigned duration){
         std::cout<<"[core] Listening UDP "<<config_.bind<<':'<<config_.port<<" | "<<config_.tickRate<<" Hz\n";
         std::cout<<"[core] Ready. Native protocol only for gameplay/session tests.\n";
+        if(config_.legacyHandshake)std::cout<<"[legacy] Experimental UDP opening enabled; gameplay not supported.\n";
         auto started=engine::Clock::now();
         auto next=started, cleanup=started;
         const auto step=std::chrono::microseconds(1000000/config_.tickRate);
@@ -140,7 +142,7 @@ int main(int argc,char** argv){
         for(int i=1;i<argc;++i){
             const std::string arg=argv[i];
             if(arg=="--help"){std::cout<<"engine-server [--config FILE] [--no-console] [--duration SECONDS] [--check-config]\n";return 0;}
-            if(arg=="--version"){std::cout<<"NEXUS-MP 1.0.0-rc11\n";return 0;}
+            if(arg=="--version"){std::cout<<"NEXUS-MP 1.0.0-rc16\n";return 0;}
             if(arg=="--config"&&i+1<argc)config=argv[++i];
             else if(arg=="--no-console")console=false;
             else if(arg=="--check-config")validate=true;
@@ -150,7 +152,7 @@ int main(int argc,char** argv){
                 console=false;
             }else throw std::runtime_error("Invalid argument: "+arg);
         }
-        std::cout<<"NEXUS-MP 1.0.0-rc11\n";
+        std::cout<<"NEXUS-MP 1.0.0-rc16\n";
         auto settings=engine::Config::load(config);
         if(validate){std::cout<<"[core] Configuration syntax and settings valid (runtime not started).\n";return 0;}
         if(settings.allowRemoteDevelopment&&settings.bind!="127.0.0.1")std::cerr<<"[warning] Development network bind enabled; use an isolated network.\n";

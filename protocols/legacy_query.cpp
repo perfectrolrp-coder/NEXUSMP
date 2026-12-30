@@ -23,10 +23,11 @@ public:
             out.push_back(0);u16(out,w_.count());u16(out,w_.capacity());
             str32(out,c_.hostname);str32(out,c_.gamemode);str32(out,c_.language);
         }else if(op=='r'){
-            u16(out,3);
-            str8(out,"engine_version");str8(out,"1.0.0-rc11");
+            u16(out,4);
+            str8(out,"engine_version");str8(out,"1.0.0-rc16");
             str8(out,"protocol");str8(out,"native-v1");
             str8(out,"legacy_gameplay");str8(out,"unsupported");
+            str8(out,"legacy_handshake");str8(out,c_.legacyHandshake?"experimental":"disabled");
         }else if((op=='c'||op=='d')&&c_.legacyPlayerQueries){
             // Original implementation of the documented legacy browser packet layouts.
             // Cap response to 1200 bytes; include only the records actually present.

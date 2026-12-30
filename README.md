@@ -1,4 +1,4 @@
-# NEXUS-MP — paquete 1.0.0-rc14 (motor RC11)
+# NEXUS-MP — 1.0.0-rc16 (apertura UDP legacy experimental)
 
 Nombre del proyecto: NEXUS-MP. Se conserva engine-server como alias técnico compatible.
 
@@ -10,10 +10,10 @@ con sus avisos de licencia en third_party/pawn.
 
 ## Aviso de entrega
 
-RC9 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
+RC16 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
 No se debe anunciar como servidor SA-MP/open.mp jugable ni exponer a Internet:
 los transportes ME1/ME2 no tienen cifrado/autenticación de cuentas, control de físicas,
-anticheat completo o pruebas de producción. El paquete RC14 incluye binarios Windows compilados de forma cruzada; ejecución nativa pendiente.
+anticheat completo o pruebas de producción. RC16 añade la primera apertura UDP legacy; no permite todavía una sesión de juego.
 La prioridad de una versión estable es la interoperabilidad real.
 
 ## Estado real
@@ -23,7 +23,8 @@ La prioridad de una versión estable es la interoperabilidad real.
 | Núcleo, configuración, consola, UDP IPv4, sesiones | Implementado |
 | Protocolo nativo ME1: conexión, posición, ping, texto, escena y vehículo | Prototipo funcional |
 | Consultas SA-MP i/r/p; c/d opt-in | Implementadas a nivel de paquetes; sin launcher original verificado |
-| Conexión directa de juego SA-MP 0.3.7 / 0.3.DL y open.mp | Pendiente |
+| Apertura UDP legacy de SA-MP 0.3.7 | Experimental: cookie + respuesta inicial, solo loopback |
+| Conexión directa de juego SA-MP 0.3.7 / 0.3.DL y open.mp | Pendiente: autenticación, transporte fiable y RPC |
 | Gateway opcional HTTP/ME2 con un host existente | Compilado; prueba extremo a extremo con host simulado, no host real |
 | Subconjunto SDK estilo legacy, cadenas y TimerEx Pawn | Implementado y probado |
 | PlayerTextDraws y diálogos legacy | Modelo y serialización ME1; sin interfaz gráfica |
@@ -43,14 +44,14 @@ La prioridad de una versión estable es la interoperabilidad real.
 | Física de colisión, replicación push | Pendiente |
 | Autenticación, cifrado, despliegue público | Pendiente |
 | Linux | Compilado y probado (CMake; receta Make incluida) |
-| Windows | PE32+ AMD64 compilado con Zig; ejecución nativa pendiente |
+| Windows | PE32+ AMD64 con Zig; CI nativa automatizada (ver ejecución de cada commit) |
 
 **No sustituye todavía a samp-server u omp-server.** Ejecuta AMX y Lua
 escritos para su API propia, pero no proporciona las nativas completas de
 SA-MP ni sus plugins, ni acepta clientes del juego. El cliente Python
 es una herramienta de diagnóstico, no un cliente gráfico de GTA.
 
-Para empezar, consulta **INICIO_RAPIDO.md**.
+Para empezar, consulta **INICIO_RAPIDO.md**. La apertura experimental se documenta en **docs/legacy-opening.md**.
 
 ## Novedades RC9
 
@@ -117,7 +118,7 @@ Para empezar, consulta **INICIO_RAPIDO.md**.
 
 - Ejecutable propio: `Nexus.exe` es el nombre de salida de CMake en Windows.
   El script prepara `release/windows-x64` y valida la configuración tras
-  compilar con MSVC; RC14 incluye un EXE obtenido mediante Zig (ejecución nativa pendiente).
+  compilar con MSVC; RC15 incluyó el EXE obtenido mediante Zig y probado en Windows Server 2022.
   En Linux se conserva `nexus-mp`.
 - Doce funciones Pawn/Lua para pickups estáticos, etiquetas 3D globales,
   checkpoints, iconos de mapa y GameText. Exportación por protocolo nativo;
@@ -275,8 +276,8 @@ Zig 0.15.2 genera ejecutables PE32+ AMD64 reales desde Linux, sin cambiar el mot
 Los binarios requieren el Universal CRT incluido en Windows modernos y las DLL de
 sistema, no un compilador instalado. La compilación cruzada y las cabeceras PE se
 comprobaron localmente; la ejecución de Windows debe verificarse por separado.
-GitHub Actions compila y ejecuta las pruebas en Windows 2022 antes de subir un
-ZIP marcado como verificado. Lua, SQLite y MariaDB siguen siendo opcionales y no
+En RC15, GitHub Actions ejecutó 14/14 pruebas de integración en Windows Server 2022
+y publicó el ZIP verificado. Los binarios de RC15 proceden exactamente de ese artefacto. Lua, SQLite y MariaDB siguen siendo opcionales y no
 se incluyen DLL de esas bibliotecas con esta compilación cruzada.
 
 ## SQLite
