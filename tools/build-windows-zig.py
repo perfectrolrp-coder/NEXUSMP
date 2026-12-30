@@ -18,7 +18,7 @@ AMX = [f"{PAWN}/amx/{name}.c" for name in ("amx", "amxcore", "amxfloat")]
 PAWNCC = [f"{PAWN}/compiler/{name}.c" for name in
           "pawncc libpawnc lstring memfile sc1 sc2 sc3 sc4 sc5 sc6 sc7 sci18n sclist scmemfil scstate scvars hashtable/wrap_hashtable".split()]
 SERVER = [f"src/{name}.cpp" for name in
-          "main config network world scene player_gameplay legacy_ui gameplay storage mysql entities streamer module timers scripting/lua_runtime scripting/pawn_runtime".split()] + ["protocols/native.cpp", "protocols/legacy_query.cpp", "protocols/legacy_handshake.cpp", "protocols/legacy_reliability.cpp"]
+          "main config network world scene player_gameplay legacy_ui gameplay storage mysql entities streamer module timers scripting/lua_runtime scripting/pawn_runtime".split()] + ["protocols/native.cpp", "protocols/legacy_query.cpp", "protocols/legacy_handshake.cpp", "protocols/legacy_reliability.cpp", "protocols/legacy_auth.cpp"]
 TARGET = ["-target", "x86_64-windows-gnu", "-O2"]
 PAWN_FLAGS = ["-DPAWN_CELL_SIZE=32", "-DsNAMEMAX=63", "-DHAVE_STDINT_H=1", "-DHAVE_ALLOCA_H=0",
               "-D__WIN32__=1", "-D_Windows=1", "-DNOMINMAX", f"-I{PAWN}/amx", f"-I{PAWN}/linux"]

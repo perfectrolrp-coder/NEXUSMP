@@ -39,12 +39,13 @@ public:
         if(!bits(1,shortLow))return false;
         return bits(shortLow?4:8,value);
     }
-    bool payload(unsigned bitCount,std::optional<std::uint8_t>& id){
+    bool payload(unsigned bitCount,std::optional<std::uint8_t>& id,std::string& data){
         auto padding=(8-pos_%8)%8;
         if(padding>remaining())return false;
         pos_+=padding;
         auto size=(static_cast<std::size_t>(bitCount)+7)/8;
         if(size==0||size>remaining()/8)return false;
+        data=std::string(bytes_.substr(pos_/8,size));
         if(bitCount>=8)id=static_cast<std::uint8_t>(bytes_[pos_/8]);
         pos_+=size*8;
         return true;
@@ -69,6 +70,10 @@ public:
         if(value>15){bits(1,0);bits(8,value);return;}
         bits(1,1);bits(4,value);
     }
+    void aligned(std::string_view data){
+        while(pos_%8)bits(1,0);
+        bytes_.append(data);pos_+=data.size()*8;
+    }
     std::string finish(){return std::move(bytes_);}
 };
 }
@@ -90,6 +95,7 @@ std::optional<Datagram> parseDatagram(std::string_view input){
             if(last<first||last-first>=maxAckSpan)return std::nullopt;
             total+=last-first+1;
             if(total>maxAckSpan)return std::nullopt;
+            result.acknowledgements.push_back({static_cast<std::uint16_t>(first),static_cast<std::uint16_t>(last)});
         }
     }
     // After the range list, at most seven trailing bits can be byte padding.
@@ -105,12 +111,22 @@ std::optional<Datagram> parseDatagram(std::string_view input){
         if(!reader.bits(1,fragment)||fragment!=0)return std::nullopt;
         if(!reader.compact16(bits)||bits==0||bits>maxDatagram*8)return std::nullopt;
         Frame frame{static_cast<std::uint16_t>(number),static_cast<std::uint16_t>(bits),
-                    static_cast<std::uint8_t>(reliability),std::nullopt};
-        if(!reader.payload(bits,frame.messageType))return std::nullopt;
+                    static_cast<std::uint8_t>(reliability),std::nullopt,{}};
+        if(!reader.payload(bits,frame.messageType,frame.payload))return std::nullopt;
         result.frames.push_back(frame);
     }
     if(reader.remaining()>7||(result.frames.empty()&&result.ackRanges==0))return std::nullopt;
     return result;
+}
+bool Datagram::acknowledges(std::uint16_t sequence) const{
+    for(auto range:acknowledgements)if(sequence>=range.first&&sequence<=range.last)return true;
+    return false;
+}
+std::string makeReliableFrame(std::uint16_t sequence,std::string_view payload){
+    if(payload.empty()||payload.size()>512)return {};
+    Writer writer;writer.bits(1,0);writer.le16(sequence);writer.bits(4,8);writer.bits(1,0);
+    writer.compact16(static_cast<unsigned>(payload.size()*8));writer.aligned(payload);
+    return writer.finish();
 }
 std::string makeAcknowledgements(const Datagram& datagram){
     std::vector<unsigned> ids;

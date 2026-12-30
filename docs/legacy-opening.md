@@ -1,4 +1,4 @@
-# RC16 / RC17: apertura y recepción UDP legacy experimental
+# RC16 / RC17 / RC18: transporte UDP legacy experimental
 
 La consulta del navegador y el intento de conexión del juego son rutas
 distintas. El motor previo respondía a la primera. El adaptador independiente
@@ -49,3 +49,35 @@ sin autenticar ni despachar el contenido.
 - No se mantiene aún una cola de envío fiable, ni hay autenticación de sesión.
 - La configuración sigue siendo local, experimental y no apta para exposición pública.
 - Las pruebas verifican vectores en ambos sentidos y múltiples casos de rechazo.
+
+## RC18: comprobación del protocolo y aceptación provisional
+
+El cliente real del usuario produjo en RC17 los indicadores de decodificación
+esperados: una trama fiable (tipo 8), secuencia 0, ocho bits de carga útil y
+solicitud de conexión identificada. La recepción del ACK por el cliente
+no estaba todavía confirmada por ese registro.
+
+RC18 añade una cola saliente de un mensaje fiable por endpoint. Consume ACK
+entrantes con rango/ID validado; retransmite la misma trama como máximo cuatro
+intentos de envío con espera exponencial y abandona el intento vencido. Los
+ACK no equivalen a admisión de aplicación. Los estados expiran y los recursos
+siguen acotados a 128 endpoints. Solo se activa con legacy_handshake=true y
+legacy_auth=true, y se rechaza cualquier bind no loopback.
+
+Una solicitud válida inicia un desafío nuevo de 16 caracteres hexadecimales.
+El verificador independiente calcula la compatibilidad con la interfaz pública
+del protocolo (referencia [openmultiplayer/RakNet, SAMPRakNet.cpp](https://github.com/openmultiplayer/RakNet/blob/master/SAMPRakNet.cpp)
+y [RakPeer.cpp](https://github.com/openmultiplayer/RakNet/blob/master/Source/RakPeer.cpp)).
+La transformación agregada de formato se contrastó con 256 vectores públicos
+sin incorporar su tabla ni implementación. SHA-1 se utiliza exclusivamente
+porque es parte del formato legacy; no se considera seguridad moderna,
+identidad del jugador, autenticación de cuenta ni protección antitrampas.
+
+El servidor rechaza respuestas de longitud incorrecta y pruebas que no coinciden
+con el desafío de ese endpoint. Tras verificarla, emite el mensaje de aceptación
+de transporte, con dirección observada, índice provisional y token fresco.
+No se admite una sesión de juego, no se aumenta el contador de jugadores,
+no se llama OnPlayerConnect y no se despacha ningún RPC.
+La prueba de laboratorio usa un peer sintético y comprueba la aceptación,
+retransmisiones, ACK, rechazo de replay de otro endpoint e aislamiento.
+La prueba del cliente gráfico real de RC18 está pendiente.

@@ -9,7 +9,7 @@ struct Config {
     std::string hostname = "NEXUS-MP | Development";
     std::string gamemode = "Native prototype";
     std::string language = "Espanol";
-    bool legacyQueries = true, legacyPlayerQueries = false, legacyHandshake = false;
+    bool legacyQueries = true, legacyPlayerQueries = false, legacyHandshake = false, legacyAuth = false;
     std::string plugin;
     std::string luaScript;
     std::string luaLibrary;

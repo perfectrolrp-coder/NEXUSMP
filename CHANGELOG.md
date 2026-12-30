@@ -1,5 +1,13 @@
 # Cambios
 
+## 1.0.0-rc18 — comprobación legacy y envío fiable experimental
+
+- RC17 decodificó la solicitud real del cliente: secuencia 0, fiabilidad 8 y 8 bits de payload; preparó ACK.
+- Cola de un frame saliente por endpoint, retransmisión exponencial acotada y liberación mediante ACK válido.
+- Desafío de compatibilidad aleatorio, verificación local SHA-1/transformación de formato, rechazo de respuestas erróneas. No es autenticación de identidad.
+- Aceptación provisional del transporte solo tras verificar el desafío, con índice y token por endpoint; no se crea un jugador ni se despacha RPC.
+- Configuración legacy_auth opt-in y únicamente en loopback. Tests de conexión sintética, secuencia, ACK y aislamiento.
+
 ## 1.0.0-rc17 — recepción de tramas y ACK legacy
 
 - RC16 confirmó apertura y datagrama posterior (5 bytes) en el cliente real del usuario.

@@ -34,7 +34,7 @@ def main():
     env = dict(os.environ)
     env["NEXUS_TEST_PAWN_ONLY"] = "1"
     env.pop("ENGINE_TEST_LUA_LIBRARY", None)
-    cases = [("integration", [exe, plugin]), ("browser_integration", [exe]), ("legacy_handshake_integration", [exe])]
+    cases = [("integration", [exe, plugin]), ("browser_integration", [exe]), ("legacy_handshake_integration", [exe]), ("legacy_auth_integration", [exe])]
     cases.extend((name+"_integration", [exe, cc]) for name in
                  "pawn entity compat bridge nexus reliable scene mobility bridge_ui amx_shift snapshot spatial".split())
     for name, arguments in cases:

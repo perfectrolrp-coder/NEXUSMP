@@ -51,7 +51,7 @@ compatibles; si no ejecutan, compilar con Make o CMake según README.
   
 ## Windows x64
 
-RC15 incluyó Nexus.exe x64 compilado de forma cruzada y probado en Windows Server 2022. RC17 incorpora cambios del motor: consulta el informe de pruebas de esta entrega. Para recompilar, preparar Visual Studio 2022 con
+RC15 incluyó Nexus.exe x64 compilado de forma cruzada y probado en Windows Server 2022. RC18 incorpora cambios del motor: consulta el informe de pruebas de esta entrega. Para recompilar, preparar Visual Studio 2022 con
 herramientas C/C++, CMake y Python 3. Abrir PowerShell desde la raíz y ejecutar:
 
     .\tools\build-windows.ps1
@@ -97,11 +97,11 @@ para ver entidades nuevas, retiradas y modificadas. El cliente de diagnóstico
 no renderiza modelos ni conecta con clientes de juego.
 
 
-## Prueba RC17 con SA-MP 0.3.7-R2
+## Prueba RC18 con SA-MP 0.3.7-R2
 
-Cierra la instancia anterior, extrae RC17 en una carpeta nueva y ejecuta
+Cierra la instancia anterior, extrae RC18 en una carpeta nueva y ejecuta
 `start-windows.bat`. Conecta a 127.0.0.1:7777 desde el cliente instalado.
 En la consola busca las líneas [legacy]: cookie issued, cookie verified
-y post-open datagram observed. Después busca Transport decoded, Client connection request identified y Reliable transport ACK prepared. Si el cliente sigue reintentando, esas líneas
+y post-open datagram observed. Después busca Transport decoded, Client connection request identified y Reliable transport ACK prepared. En RC18 busca también Compatibility challenge queued, Client ACK confirmed server sequence=0, Compatibility proof verified y Client reported transport arrival. Si el cliente sigue reintentando, esas líneas
 identifican hasta qué etapa llegó la negociación. No publiques capturas
 de credenciales ni datagramas brutos. Todavía no se admite el ingreso al juego.

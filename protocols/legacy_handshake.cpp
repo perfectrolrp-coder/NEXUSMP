@@ -1,5 +1,6 @@
 #include "engine/protocol.hpp"
 #include "engine/legacy_reliability.hpp"
+#include "engine/legacy_auth.hpp"
 #include <array>
 #include <chrono>
 #include <iostream>
@@ -33,19 +34,94 @@ constexpr auto lifetime=std::chrono::seconds(10);
 constexpr std::size_t maxPending=128;
 constexpr unsigned cookieMask=0x6969;
 constexpr unsigned openRequest=0x18, openReply=0x19, openCookie=0x1a;
+constexpr unsigned connectionRequest=0x0b, authKey=0x0c, connectionAccepted=0x22, newIncoming=0x1e;
+constexpr unsigned maxTransmissions=4;
 static unsigned byte(char c){return static_cast<unsigned char>(c);}
 static std::string twoByteValue(unsigned id,unsigned value){
     return {static_cast<char>(id),static_cast<char>(value&255),static_cast<char>(value>>8)};
 }
 class LegacyHandshake final:public Protocol {
+    struct Transmission {
+        std::uint16_t sequence;
+        std::string wire;
+        Clock::time_point due;
+        unsigned attempts=0;
+    };
     struct Opening {
         unsigned cookie;
         Clock::time_point deadline;
         bool verified=false,observed=false,parsed=false,acked=false,requestSeen=false,rejected=false;
+        bool challengeSent=false,proofVerified=false,failed=false,acceptedSent=false,arrivalSeen=false;
+        std::string challenge;
+        std::optional<Transmission> tx;
+        std::optional<std::uint16_t> transportIndex;
+        std::uint16_t nextSequence=0;
+        std::uint32_t joinToken=0;
     };
     std::unordered_map<Peer,Opening,PeerHash> pending_;
     std::mt19937 random_{std::random_device{}()};
     const unsigned portMask_;
+    const bool authEnabled_;
+    static void append16(std::string& out,unsigned value){
+        out.push_back(static_cast<char>(value&255));out.push_back(static_cast<char>((value>>8)&255));
+    }
+    static void append32(std::string& out,std::uint32_t value){
+        for(unsigned i=0;i<4;++i)out.push_back(static_cast<char>((value>>(8*i))&255));
+    }
+    void queue(Opening& state,std::string_view payload,Clock::time_point now){
+        auto sequence=state.nextSequence++;
+        state.tx=Transmission{sequence,legacy::makeReliableFrame(sequence,payload),now};
+    }
+    std::string freshChallenge(){
+        constexpr char hex[]="0123456789ABCDEF";
+        std::random_device entropy;
+        std::uniform_int_distribution<unsigned> digit(0,15);
+        std::string value(16,'0');
+        for(char& c:value)c=hex[digit(entropy)];
+        return value;
+    }
+    void beginProof(Opening& state,Clock::time_point now){
+        state.challenge=freshChallenge();
+        std::string payload{static_cast<char>(authKey),static_cast<char>(state.challenge.size()+1)};
+        payload+=state.challenge;payload.push_back(0);
+        queue(state,payload,now);
+        std::cout<<"[legacy] Compatibility challenge queued (not account authentication).\n";
+    }
+    std::optional<std::uint16_t> reserveTransportIndex() const{
+        for(std::uint16_t n=0;n<maxPending;++n){
+            bool used=false;
+            for(const auto& item:pending_)if(item.second.transportIndex==n){used=true;break;}
+            if(!used)return n;
+        }
+        return std::nullopt;
+    }
+    void verifyProof(Peer peer,Opening& state,const legacy::Frame& frame,Clock::time_point now){
+        if(!state.challengeSent||state.proofVerified||state.failed)return;
+        // Only exact, reliable, byte-aligned responses to our fresh challenge.
+        if(!frame.reliable()||frame.payloadBits!=42*8||frame.payload.size()!=42||
+            byte(frame.payload[1])!=40||
+            !legacy::verifyClientProof(state.challenge,std::string_view(frame.payload).substr(2))){
+            state.failed=true;state.tx.reset();state.challenge.clear();
+            std::cout<<"[legacy] Compatibility proof rejected; no session admitted.\n";
+            return;
+        }
+        state.transportIndex=reserveTransportIndex();
+        if(!state.transportIndex){
+            state.failed=true;state.tx.reset();state.challenge.clear();return;
+        }
+        state.proofVerified=true;
+        state.challenge.clear();
+        state.tx.reset(); // A valid proof confirms receipt, even if its ACK was lost.
+        state.deadline=now+lifetime;
+        do{state.joinToken=static_cast<std::uint32_t>(random_());}while(!state.joinToken);
+        std::string accepted(1,static_cast<char>(connectionAccepted));
+        accepted.append(reinterpret_cast<const char*>(&peer.ip),sizeof(peer.ip));
+        append16(accepted,peer.port);
+        append16(accepted,*state.transportIndex);
+        append32(accepted,state.joinToken);
+        queue(state,accepted,now);
+        std::cout<<"[legacy] Compatibility proof verified; transport acceptance queued (no World player).\n";
+    }
     std::string decode(std::string_view input) const {
         if(input.size()<2||input.size()>1232)return {};
         std::string body;
@@ -73,11 +149,35 @@ class LegacyHandshake final:public Protocol {
         }
     }
 public:
-    explicit LegacyHandshake(std::uint16_t port):portMask_((port&255)^0xcc){}
-    const char* name()const override{return "legacy-udp-ack-experimental";}
+    explicit LegacyHandshake(std::uint16_t port,bool auth):portMask_((port&255)^0xcc),authEnabled_(auth){}
+    const char* name()const override{return "legacy-udp-proof-experimental";}
     bool accepts(std::string_view input)const override{return input.size()>=2;}
     void tick(Clock::time_point now)override{
         std::erase_if(pending_,[&](const auto& entry){return now>=entry.second.deadline;});
+    }
+    std::vector<Datagram> pollOutgoing(Clock::time_point now)override{
+        std::vector<Datagram> out;
+        for(auto& [peer,state]:pending_){
+            if(!state.tx||state.failed||now>=state.deadline||now<state.tx->due)continue;
+            auto& tx=*state.tx;
+            if(tx.attempts>=maxTransmissions){
+                state.tx.reset();state.failed=true;state.challenge.clear();
+                std::cout<<"[legacy] Reliable transport delivery timed out; session not admitted.\n";
+                continue;
+            }
+            if(tx.wire.empty())continue;
+            out.push_back({peer,tx.wire});
+            if(tx.attempts==0){
+                if(tx.sequence==0)state.challengeSent=true;
+                if(tx.sequence==1)state.acceptedSent=true;
+                std::cout<<"[legacy] Reliable outbound frame queued for UDP send; sequence="<<tx.sequence<<".\n";
+            }else if(tx.attempts==1){
+                std::cout<<"[legacy] Reliable outbound frame retransmitted; sequence="<<tx.sequence<<".\n";
+            }
+            tx.due=now+std::chrono::milliseconds(500u*(1u<<tx.attempts));
+            ++tx.attempts;
+        }
+        return out;
     }
     std::string handle(Peer peer,std::string_view input,Clock::time_point now)override{
         auto body=decode(input);
@@ -91,7 +191,8 @@ public:
             if(it==pending_.end()){
                 if(response!=0&&response!=cookieMask)return {};
                 if(pending_.size()>=maxPending)return {};
-                auto inserted=pending_.emplace(peer,Opening{newCookie(),now+lifetime});
+                Opening opening{};opening.cookie=newCookie();opening.deadline=now+lifetime;
+                auto inserted=pending_.emplace(peer,std::move(opening));
                 it=inserted.first;
                 std::cout<<"[legacy] Opening cookie issued.\n";
             }
@@ -99,6 +200,7 @@ public:
             if(response==(state.cookie^cookieMask)){
                 if(!state.verified){
                     state.verified=true;
+                    if(authEnabled_)state.deadline=now+lifetime;
                     std::cout<<"[legacy] Opening cookie verified; UDP reply prepared (not authenticated).\n";
                 }
                 return {static_cast<char>(openReply),0};
@@ -127,10 +229,20 @@ public:
                      <<", reliability="<<unsigned(datagram->frames.front().reliability)
                      <<", payload bits="<<datagram->frames.front().payloadBits<<".\n";
         }
+        if(state.tx&&state.tx->attempts>0&&datagram->acknowledges(state.tx->sequence)){
+            std::cout<<"[legacy] Client ACK confirmed server sequence="<<state.tx->sequence<<".\n";
+            state.tx.reset();
+        }
         for(const auto& frame:datagram->frames){
-            if(frame.messageType==0x0b&&!state.requestSeen){
+            if(frame.messageType==connectionRequest&&frame.reliable()&&frame.payloadBits==8&&!state.requestSeen){
                 state.requestSeen=true;
                 std::cout<<"[legacy] Client connection request identified; authentication pending.\n";
+                if(authEnabled_&&!state.failed)beginProof(state,now);
+            }
+            if(authEnabled_&&frame.messageType==authKey)verifyProof(peer,state,frame,now);
+            if(frame.messageType==newIncoming&&frame.reliable()&&state.proofVerified&&state.acceptedSent&&!state.failed&&!state.arrivalSeen){
+                state.arrivalSeen=true;
+                std::cout<<"[legacy] Client reported transport arrival; application join/RPC pending.\n";
             }
         }
         auto ack=legacy::makeAcknowledgements(*datagram);
@@ -138,12 +250,13 @@ public:
             state.acked=true;
             std::cout<<"[legacy] Reliable transport ACK prepared; no authenticated session.\n";
         }
-        // ACKs confirm receipt only. No World player, callbacks, RPCs, or authentication.
+        // The legacy compatibility proof is not identity authentication.
+        // No World player, script callbacks, RPCs, or application admission.
         return ack;
     }
 };
 }
-std::unique_ptr<Protocol> makeLegacyHandshake(std::uint16_t port){
-    return std::make_unique<LegacyHandshake>(port);
+std::unique_ptr<Protocol> makeLegacyHandshake(std::uint16_t port,bool auth){
+    return std::make_unique<LegacyHandshake>(port,auth);
 }
 }
