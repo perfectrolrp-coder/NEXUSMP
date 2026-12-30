@@ -1,5 +1,13 @@
 # Cambios
 
+## 1.0.0-rc17 — recepción de tramas y ACK legacy
+
+- RC16 confirmó apertura y datagrama posterior (5 bytes) en el cliente real del usuario.
+- Lector acotado de bitstream legacy: números de secuencia, tipos de fiabilidad, índice de orden, longitud comprimida, listas ACK y payload alineado.
+- ACK de recepción para tramas fiables válidas de endpoints con cookie verificada; respuesta repetible y sin ACK de ACK.
+- Rechazo atómico de fragmentación, datagramas truncados y rangos excesivos. El modo sigue siendo solo loopback.
+- No hay autenticación de cliente, envío fiable, despacho RPC ni jugador autenticado.
+
 ## 1.0.0-rc16 — apertura UDP legacy experimental
 
 - Negociación inicial con cookie de 16 bits, verificación de checksum y respuesta de apertura.

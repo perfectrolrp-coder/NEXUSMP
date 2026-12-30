@@ -30,6 +30,45 @@ def encode(body, port):
         wire.append(masked)
     return bytes([checksum]) + wire
 
+# Client fixture construction is independent of the C++ parser.
+def u16bits(n):
+    return "".join(f"{b:08b}" for b in n.to_bytes(2,"little"))
+
+def compact(n):
+    if n < 16:
+        return "11" + f"{n:04b}"
+    if n < 256:
+        return "10" + f"{n:08b}"
+    return "0" + u16bits(n)
+
+def pad(bits):
+    return bits + "0"*((-len(bits))%8)
+
+def raw(bits):
+    bits=pad(bits)
+    return bytes(int(bits[i:i+8],2) for i in range(0,len(bits),8))
+
+def ranges(items):
+    bits="1"+compact(len(items))
+    for first,last in items:
+        bits+=("1" if first==last else "0")+u16bits(first)
+        if first!=last:
+            bits+=u16bits(last)
+    return bits
+
+def append_frame(bits,seq,data,reliability=8,channel=0,order=0):
+    bits+=u16bits(seq)+f"{reliability:04b}"
+    if reliability in (7,9,10):
+        bits+=f"{channel:05b}"+u16bits(order)
+    bits+="0"+compact(len(data)*8)
+    return pad(bits)+"".join(f"{b:08b}" for b in data)
+
+# Fixed first connection request and expected ACK wire vectors (no cipher).
+REQUEST=bytes.fromhex("000043800b")
+assert raw(append_frame("0",0,b"\x0b"))==REQUEST
+ACK_ZERO=bytes.fromhex("e30000")
+assert raw(ranges([(0,0)]))==ACK_ZERO
+
 def open_socket(port):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.settimeout(1)
@@ -77,6 +116,8 @@ with tempfile.TemporaryDirectory() as tmp:
             damaged = bytearray(encode(initial,port)); damaged[0] ^= 1
             a.send(damaged); quiet(a)
             send(a, b"\x18\x69", port); quiet(a)
+            # A valid-looking reliable frame before cookie verification is silent.
+            send(a, REQUEST,port); quiet(a)
             send(a, initial, port)
             challenge = a.recv(1232)
             assert len(challenge)==3 and challenge[0]==0x1a
@@ -92,12 +133,35 @@ with tempfile.TemporaryDirectory() as tmp:
             send(a, b"\x18"+wrong.to_bytes(2,"little"), port); quiet(a)
             send(a, response, port); assert a.recv(1232)==b"\x19\x00"
             send(a, response, port); assert a.recv(1232)==b"\x19\x00"
-            send(a, b"\x80\x01\x02\x03", port); quiet(a)
+            # Plain server-direction ACK matches wire-level vector exactly.
+            send(a,REQUEST,port); assert a.recv(1232)==ACK_ZERO
+            send(a,REQUEST,port); assert a.recv(1232)==ACK_ZERO  # repeat ACK
+            send(b,REQUEST,port); quiet(b)  # no verified endpoint
+            ordered=raw(append_frame("0",0x1234,b"\x0b\x00\x00",9,3,17))
+            send(a,ordered,port); assert a.recv(1232)==bytes.fromhex("e33412")
+            # Mixed ACK list + multiple frames, repeated sequence, one unreliable.
+            mixed=append_frame(ranges([(1,3),(7,7)]),13,b"\x01")
+            mixed=append_frame(mixed,13,b"\x01")
+            mixed=append_frame(mixed,14,b"\x02",6)
+            mixed=append_frame(mixed,15,b"\x03")
+            send(a,raw(mixed),port)
+            assert a.recv(1232)==raw(ranges([(13,13),(15,15)]))
+            send(a,raw(ranges([(1,3)])),port); quiet(a) # ACK-only: no ACK loop
+            send(a,raw(append_frame("0",9,b"\x01",6)),port); quiet(a)
+            send(a,raw(append_frame("0",9,b"\x01",7,2,5)),port); quiet(a)
+            send(a,REQUEST[:-1],port); quiet(a)
+            send(a,REQUEST+b"\x00",port); quiet(a)  # malformed tail, no partial ACK
+            send(a,raw("0"+u16bits(1)+"1000"+"1"+compact(8)),port); quiet(a)
+            send(a,raw("0"+u16bits(1)+"1011"+"0"+compact(8)+"00000000"),port); quiet(a)
+            send(a,raw(ranges([(0,2048)])),port); quiet(a)
+            send(a,raw(ranges([(9,7)])),port); quiet(a)
+            send(a,raw("1"+compact(33)),port); quiet(a)
             assert query("127.0.0.1",port,"i")["players"]==0
             rules=query("127.0.0.1",port,"r")
             assert rules["legacy_gameplay"]=="unsupported"
             assert rules["legacy_handshake"]=="experimental"
-            assert query("127.0.0.1",port,"r")["engine_version"]=="1.0.0-rc16"
+            assert rules["legacy_transport"]=="experimental-ack"
+            assert query("127.0.0.1",port,"r")["engine_version"]=="1.0.0-rc17"
             with open_socket(port) as n:
                 n.send(b"ME1 HELLO NativeTest")
                 token=n.recv(1232).split()[2]
@@ -116,6 +180,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "Opening cookie issued." in logs, logs
     assert "Opening cookie verified;" in logs, logs
     assert "Post-open datagram observed" in logs, logs
+    assert "Transport decoded:" in logs, logs
+    assert "Client connection request identified;" in logs, logs
+    assert "Reliable transport ACK prepared;" in logs, logs
+    assert "Unsupported or malformed transport frame" in logs, logs
     port=free_port()
     cfg.write_text(f"port={port}\nlegacy_handshake=false\n")
     p=start(cfg)
@@ -123,10 +191,11 @@ with tempfile.TemporaryDirectory() as tmp:
         with open_socket(port) as a:
             send(a,initial,port); quiet(a)
             assert query("127.0.0.1",port,"r")["legacy_handshake"]=="disabled"
+            assert query("127.0.0.1",port,"r")["legacy_transport"]=="disabled"
     finally:
         p.terminate(); p.communicate(timeout=5)
     cfg.write_text("bind=0.0.0.0\nallow_remote_development=true\nlegacy_handshake=true\n")
     check=subprocess.run([sys.argv[1],"--check-config","--config",str(cfg)],
                          capture_output=True,text=True,timeout=5)
     assert check.returncode!=0 and "legacy_handshake requires bind=127.0.0.1" in check.stdout+check.stderr
-print("PASS legacy opening: checksum, cookie, endpoint, retry, expiry, isolation, native/query coexistence and loopback restriction")
+print("PASS legacy opening and ACK: verified endpoint, sequence, ordered/mixed frames, duplicates, malformed/fragmented/ACK-only silence, expiry, isolation, native/query coexistence")

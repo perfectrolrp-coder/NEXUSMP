@@ -1,0 +1,25 @@
+#pragma once
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace engine::legacy {
+// Wire metadata only: no credentials, RPC bodies or application dispatch.
+struct Frame {
+    std::uint16_t sequence;
+    std::uint16_t payloadBits;
+    std::uint8_t reliability;
+    std::optional<std::uint8_t> messageType;
+    bool reliable() const { return reliability >= 8 && reliability <= 10; }
+};
+struct Datagram {
+    std::vector<Frame> frames;
+    unsigned ackRanges = 0;
+};
+// Reject malformed/oversized and fragmented datagrams atomically.
+std::optional<Datagram> parseDatagram(std::string_view input);
+// ACK-only server datagram for unique reliable sequence numbers.
+std::string makeAcknowledgements(const Datagram& datagram);
+}

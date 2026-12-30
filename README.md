@@ -1,4 +1,4 @@
-# NEXUS-MP — 1.0.0-rc16 (apertura UDP legacy experimental)
+# NEXUS-MP — 1.0.0-rc17 (apertura y ACK UDP legacy experimental)
 
 Nombre del proyecto: NEXUS-MP. Se conserva engine-server como alias técnico compatible.
 
@@ -10,10 +10,10 @@ con sus avisos de licencia en third_party/pawn.
 
 ## Aviso de entrega
 
-RC16 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
+RC17 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
 No se debe anunciar como servidor SA-MP/open.mp jugable ni exponer a Internet:
 los transportes ME1/ME2 no tienen cifrado/autenticación de cuentas, control de físicas,
-anticheat completo o pruebas de producción. RC16 añade la primera apertura UDP legacy; no permite todavía una sesión de juego.
+anticheat completo o pruebas de producción. RC17 incorpora el lector de tramas y ACK de recepción al adaptador legacy; no permite todavía una sesión de juego.
 La prioridad de una versión estable es la interoperabilidad real.
 
 ## Estado real
@@ -23,8 +23,9 @@ La prioridad de una versión estable es la interoperabilidad real.
 | Núcleo, configuración, consola, UDP IPv4, sesiones | Implementado |
 | Protocolo nativo ME1: conexión, posición, ping, texto, escena y vehículo | Prototipo funcional |
 | Consultas SA-MP i/r/p; c/d opt-in | Implementadas a nivel de paquetes; sin launcher original verificado |
-| Apertura UDP legacy de SA-MP 0.3.7 | Experimental: cookie + respuesta inicial, solo loopback |
-| Conexión directa de juego SA-MP 0.3.7 / 0.3.DL y open.mp | Pendiente: autenticación, transporte fiable y RPC |
+| Apertura UDP legacy de SA-MP 0.3.7 | Cookie + respuesta inicial; RC16 observada con cliente real, solo loopback |
+| Transporte legacy de recepción | Experimental: tramas no fragmentadas y confirmaciones ACK; sin despacho de aplicación |
+| Conexión directa de juego SA-MP 0.3.7 / 0.3.DL y open.mp | Pendiente: autenticación, envío fiable y RPC |
 | Gateway opcional HTTP/ME2 con un host existente | Compilado; prueba extremo a extremo con host simulado, no host real |
 | Subconjunto SDK estilo legacy, cadenas y TimerEx Pawn | Implementado y probado |
 | PlayerTextDraws y diálogos legacy | Modelo y serialización ME1; sin interfaz gráfica |

@@ -42,7 +42,7 @@ if(UNIX)
     target_link_libraries(pawncc PRIVATE m Threads::Threads)
 endif()
 
-add_library(engine-core STATIC src/config.cpp src/network.cpp src/world.cpp src/scene.cpp src/player_gameplay.cpp src/legacy_ui.cpp src/gameplay.cpp src/storage.cpp src/mysql.cpp src/entities.cpp src/streamer.cpp src/module.cpp src/timers.cpp src/scripting/lua_runtime.cpp src/scripting/pawn_runtime.cpp protocols/native.cpp protocols/legacy_query.cpp protocols/legacy_handshake.cpp)
+add_library(engine-core STATIC src/config.cpp src/network.cpp src/world.cpp src/scene.cpp src/player_gameplay.cpp src/legacy_ui.cpp src/gameplay.cpp src/storage.cpp src/mysql.cpp src/entities.cpp src/streamer.cpp src/module.cpp src/timers.cpp src/scripting/lua_runtime.cpp src/scripting/pawn_runtime.cpp protocols/native.cpp protocols/legacy_query.cpp protocols/legacy_handshake.cpp protocols/legacy_reliability.cpp)
 target_include_directories(engine-core PUBLIC include)
 target_link_libraries(engine-core PUBLIC Threads::Threads ${CMAKE_DL_LIBS} pawn-amx)
 if(WIN32)

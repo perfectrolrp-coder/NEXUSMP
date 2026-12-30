@@ -1,4 +1,5 @@
 #include "engine/protocol.hpp"
+#include "engine/legacy_reliability.hpp"
 #include <array>
 #include <chrono>
 #include <iostream>
@@ -40,7 +41,7 @@ class LegacyHandshake final:public Protocol {
     struct Opening {
         unsigned cookie;
         Clock::time_point deadline;
-        bool verified=false,observed=false;
+        bool verified=false,observed=false,parsed=false,acked=false,requestSeen=false,rejected=false;
     };
     std::unordered_map<Peer,Opening,PeerHash> pending_;
     std::mt19937 random_{std::random_device{}()};
@@ -73,7 +74,7 @@ class LegacyHandshake final:public Protocol {
     }
 public:
     explicit LegacyHandshake(std::uint16_t port):portMask_((port&255)^0xcc){}
-    const char* name()const override{return "legacy-udp-open-experimental";}
+    const char* name()const override{return "legacy-udp-ack-experimental";}
     bool accepts(std::string_view input)const override{return input.size()>=2;}
     void tick(Clock::time_point now)override{
         std::erase_if(pending_,[&](const auto& entry){return now>=entry.second.deadline;});
@@ -105,13 +106,40 @@ public:
             if(response==0||response==cookieMask)return twoByteValue(openCookie,state.cookie);
             return {};
         }
-        if(it!=pending_.end()&&it->second.verified&&!it->second.observed){
-            it->second.observed=true;
-            std::cout<<"[legacy] Post-open datagram observed ("<<body.size()
-                     <<" bytes); reliable transport and authentication pending.\n";
+        if(it==pending_.end()||!it->second.verified)return {};
+        auto& state=it->second;
+        if(!state.observed){
+            state.observed=true;
+            std::cout<<"[legacy] Post-open datagram observed ("<<body.size()<<" bytes).\n";
         }
-        // Do not create a World player, run callbacks or accept authentication.
-        return {};
+        auto datagram=legacy::parseDatagram(body);
+        if(!datagram){
+            if(!state.rejected){
+                state.rejected=true;
+                std::cout<<"[legacy] Unsupported or malformed transport frame; no ACK.\n";
+            }
+            return {};
+        }
+        if(!state.parsed&&!datagram->frames.empty()){
+            state.parsed=true;
+            std::cout<<"[legacy] Transport decoded: "<<datagram->frames.size()
+                     <<" frame(s); first sequence="<<datagram->frames.front().sequence
+                     <<", reliability="<<unsigned(datagram->frames.front().reliability)
+                     <<", payload bits="<<datagram->frames.front().payloadBits<<".\n";
+        }
+        for(const auto& frame:datagram->frames){
+            if(frame.messageType==0x0b&&!state.requestSeen){
+                state.requestSeen=true;
+                std::cout<<"[legacy] Client connection request identified; authentication pending.\n";
+            }
+        }
+        auto ack=legacy::makeAcknowledgements(*datagram);
+        if(!ack.empty()&&!state.acked){
+            state.acked=true;
+            std::cout<<"[legacy] Reliable transport ACK prepared; no authenticated session.\n";
+        }
+        // ACKs confirm receipt only. No World player, callbacks, RPCs, or authentication.
+        return ack;
     }
 };
 }
