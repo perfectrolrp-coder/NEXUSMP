@@ -239,7 +239,6 @@ class LegacyHandshake final:public Protocol {
         if(state.chatCount>=8)return;
         ++state.chatCount;
         const auto id=p->id;
-        const auto name=p->name;
         const bool decision=world_.legacyChat(id,state.playerGeneration,request->text,request->command);
         if(!currentPlayer(peer,state))return;
         progress(peer,state,now);
@@ -247,15 +246,9 @@ class LegacyHandshake final:public Protocol {
             if(!decision)world_.message(id,"Comando desconocido.",0xffffffffu);
             std::cout<<"[legacy] RPC 50 command dispatched.\n";
         }else{
-            // Global test chat via RPC 93: no dependence on a remote avatar
-            // already existing in the recipient's game client.
-            if(decision){
-                const auto line=name+": "+request->text;
-                for(auto& [recipient,other]:pending_){
-                    if(!other.spawnCompleted||other.failed)continue;
-                    if(auto* target=currentPlayer(recipient,other))world_.message(target->id,line,0xffffffffu);
-                }
-            }
+            // Same dimension and distance rules as native NL-MP traffic.
+            // Explicit script messages remain independent of this policy.
+            if(decision)world_.broadcastLocalChat(id,request->text);
             std::cout<<"[legacy] RPC 101 chat dispatched; default broadcast="<<(decision?"yes":"no")<<".\n";
         }
     }

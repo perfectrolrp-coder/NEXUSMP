@@ -76,8 +76,33 @@ bool World::setPosition(unsigned id,Position pos,bool notify){
     return true;
 }
 bool World::text(unsigned id,const std::string& message){
-    auto* p=getById(id);if(!p||message.empty()||message.size()>120)return false;
-    emit({EventType::Text,p->id,p->name,p->position,message});return true;
+    auto* p=getById(id);
+    if(!p||!validText(message,120)||message.find_first_not_of(' ')==std::string::npos||
+       (p->token.empty()&&!p->legacySpawned))return false;
+    const PlayerEvent event{EventType::Text,p->id,p->name,p->position,message};
+    const auto generation=p->generation;
+    bool allowed=true;
+    if(legacyChatListener_)allowed=legacyChatListener_(event);
+    else emit(event);
+    p=getById(id);
+    if(allowed&&p&&p->generation==generation)broadcastLocalChat(id,message);
+    return true;
+}
+void World::broadcastLocalChat(unsigned id,const std::string& text){
+    const auto* source=getById(id);
+    if(!chatAutoBroadcast_||!source||!validText(text,120)||text.find_first_not_of(' ')==std::string::npos||
+       (source->token.empty()&&!source->legacySpawned))return;
+    const auto line=source->name+": "+text;
+    const float radius=static_cast<float>(chatRadius_);
+    const float range2=radius*radius;
+    for(const auto& [peer,target]:players_){
+        if(target.dimension!=source->dimension||(target.token.empty()&&!target.legacySpawned))continue;
+        const float squared=distanceSquared(source->position,target.position);
+        if(squared>range2)continue;
+        const unsigned color=squared<=range2*0.25f?0xffffffffu:
+            squared<=range2*0.5625f?0xd0d0d0ffu:0xa0a0a0ffu;
+        message(target.id,line,color);
+    }
 }
 
 bool World::exitVehicle(unsigned id,bool notify){

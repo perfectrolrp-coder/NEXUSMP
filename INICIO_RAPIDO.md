@@ -1,4 +1,4 @@
-# Inicio rápido — NEXUS-MP RC25
+# Inicio rápido — NEXUS-MP RC26
 
 Este paquete es una versión candidata de **desarrollo local**. No es un
 reemplazo estable de samp-server/omp-server. La conexión desde clientes
@@ -51,7 +51,7 @@ compatibles; si no ejecutan, compilar con Make o CMake según README.
   
 ## Windows x64
 
-RC15 incluyó Nexus.exe x64 compilado de forma cruzada y probado en Windows Server 2022. RC25 incorpora cambios del motor: consulta el informe de pruebas de esta entrega. Para recompilar, preparar Visual Studio 2022 con
+RC15 incluyó Nexus.exe x64 compilado de forma cruzada y probado en Windows Server 2022. RC26 incorpora cambios del motor: consulta el informe de pruebas de esta entrega. Para recompilar, preparar Visual Studio 2022 con
 herramientas C/C++, CMake y Python 3. Abrir PowerShell desde la raíz y ejecutar:
 
     .\tools\build-windows.ps1
@@ -97,9 +97,9 @@ para ver entidades nuevas, retiradas y modificadas. El cliente de diagnóstico
 no renderiza modelos ni conecta con clientes de juego.
 
 
-## Prueba RC25 con SA-MP 0.3.7-R2
+## Prueba RC26 con SA-MP 0.3.7-R2
 
-Cierra la instancia anterior, extrae RC25 en una carpeta nueva y ejecuta
+Cierra la instancia anterior, extrae RC26 en una carpeta nueva y ejecuta
 `start-windows.bat`. Conecta a 127.0.0.1:7777 desde el cliente instalado.
 En la consola busca las líneas [legacy]: cookie issued, cookie verified
 y post-open datagram observed. Después busca Transport decoded, Client connection request identified y Reliable transport ACK prepared. Busca también Compatibility challenge queued, Client ACK confirmed server sequence=0, Compatibility proof verified y Client reported transport arrival. Si el cliente sigue reintentando, esas líneas
@@ -108,8 +108,12 @@ de credenciales ni datagramas brutos. Si aparece RPC 25 validated; World player 
 
 Antes del spawn el plazo de progreso es de 10 segundos. Después se usa timeout_seconds (30 segundos en pawn-portable.cfg). Busca "Active on-foot session: packet 207 accepted": indica que la posición entrante actualiza el World; las tramas válidas y nuevas mantienen la conexión incluso sin desplazamiento. No hay sincronización saliente entre jugadores ni en vehículos. Mantén bind=127.0.0.1; no uses gamemodes ni bases de producción. Prueba caminar al menos 45 segundos y comparte el resultado de la consola.
 
-### Chat de prueba RC25
+### Chat de prueba RC26
 
-Al completar el spawn, debe aparecer el mensaje de bienvenida de la demo. Pulsa T, escribe hola y envía. El motor anuncia RPC 101 chat dispatched. Debe aparecer tu nombre seguido del texto. Ejecuta /help, el motor registra RPC 50 command dispatched y la demo envía su respuesta. Si hay dos clientes conectados, ambos reciben mensajes globales, aunque RC25 aún no transmite sus avatares. El límite experimental es 120 bytes entrantes y ocho solicitudes de chat/comandos por segundo por sesión.
+Al completar el spawn, debe aparecer el mensaje de bienvenida de la demo. Pulsa T, escribe hola y envía. El motor anuncia RPC 101 chat dispatched. Debe aparecer tu nombre seguido del texto. Ejecuta /help, el motor registra RPC 50 command dispatched y la demo envía su respuesta. Dos clientes reciben el chat normal solo a 20 unidades o menos, en el mismo mundo e interior (configurable). RC26 aún no transmite avatares remotos al cliente legacy. El límite experimental es 120 bytes entrantes y ocho solicitudes de chat/comandos por segundo por sesión.
 
 Los mensajes y comandos pasan por Pawn/Lua. Una devolución explícita 0/false de OnPlayerText evita el envío global; sin callback se permite. OnPlayerCommandText devuelve 0/false para no manejado; en Lua un callback presente sin retorno se considera manejado por compatibilidad con las demos. No se altera el transporte ME1.
+
+## Cliente NL-MP 0.1.0
+
+Consulta [el cliente propio](clients/nl-mp/README.md). Usa el mismo servidor, puerto y chat de proximidad.

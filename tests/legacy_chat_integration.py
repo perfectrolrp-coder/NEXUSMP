@@ -163,7 +163,7 @@ def run_case(cfg,script,is_lua=False):
             first.message(expected);second.message(expected)
             # 16-bit replay window advances with position traffic.
             # At 1000, the old seq 7 is outside the window and cannot replay.
-            foot(a,port,1000,x=151);quiet(a)
+            foot(a,port,1000,x=1264,y=-1563.6696,z=13.6910);quiet(a)
             first.text(b"stale",seq=seq);quiet(a);quiet(b)
             first.text(b"fresh",seq=1001)
             first.message(b"ChatAlpha: fresh");second.message(b"ChatAlpha: fresh")

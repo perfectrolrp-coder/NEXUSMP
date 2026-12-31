@@ -19,6 +19,7 @@ struct Player {
     Clock::time_point seen;
     Dimension dimension{};
     unsigned vehicleId=0;
+    bool legacySpawned=false;
     int vehicleSeat=-1;
     Gameplay game{};
     unsigned joinLatencyMs=0,dynamicCheckpoint=0;
@@ -28,7 +29,8 @@ struct Player {
 };
 class World {
 public:
-    explicit World(unsigned capacity,unsigned streamDistance=300):capacity_(capacity),streamDistance_(streamDistance),playersById_(capacity,nullptr){}
+    explicit World(unsigned capacity,unsigned streamDistance=300,unsigned chatRadius=20,bool chatAutoBroadcast=true)
+        :capacity_(capacity),streamDistance_(streamDistance),chatRadius_(chatRadius),chatAutoBroadcast_(chatAutoBroadcast),playersById_(capacity,nullptr){}
     using Listener=std::function<void(const PlayerEvent&)>;
     void setListener(Listener listener){listener_=std::move(listener);}
     using SpawnRequestListener=std::function<bool(unsigned)>;
@@ -36,6 +38,8 @@ public:
     using LegacyChatListener=std::function<bool(const PlayerEvent&)>;
     void setLegacyChatListener(LegacyChatListener listener){legacyChatListener_=std::move(listener);}
     bool legacyChat(unsigned id,std::uint64_t generation,const std::string& text,bool isCommand);
+    // Default RP text distribution. Explicit script messages are unaffected.
+    void broadcastLocalChat(unsigned id,const std::string& text);
     bool approveLegacySpawn(unsigned id,std::uint64_t generation);
     bool completeLegacySpawn(unsigned id,std::uint64_t generation);
     Player* get(Peer peer);
@@ -126,7 +130,8 @@ public:
     const auto& players() const {return players_;}
 private:
     void emit(PlayerEvent event){if(listener_)listener_(event);}
-    unsigned capacity_,streamDistance_;
+    unsigned capacity_,streamDistance_,chatRadius_;
+    bool chatAutoBroadcast_;
     std::uint64_t nextPlayerGeneration_=1;
     EntityStore entities_;
     DynamicStore dynamic_;

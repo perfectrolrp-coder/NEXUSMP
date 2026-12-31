@@ -178,9 +178,9 @@ def with_pawn(cfg, demo):
     assert "RPC 129 rejected: invalid empty RPC envelope" in logs and "RPC 52 rejected: invalid empty RPC envelope" in logs,logs
     print("PASS legacy Spawn: 24/32-bit empty RPC, nonzero/trailing rejection, class/gate, early/replayed RPC, retry/ACK, Pawn veto, stale class, generation and timeout")
 
-def foot(s,port,seq,x=151.0,*,bad=None):
+def foot(s,port,seq,x=151.0,*,bad=None,y=250,z=20):
     # Independent raw incoming packet 207, public on-foot data layout.
-    data=struct.pack("<B3H3f4f4B6f3H",207,0,0,0,x,250,20,
+    data=struct.pack("<B3H3f4f4B6f3H",207,0,0,0,x,y,z,
                      1,0,0,0,100,0,0,0,0,0,0,0,0,0,65535,0,0)
     assert len(data)==69
     if bad=="short": data=data[:-1]

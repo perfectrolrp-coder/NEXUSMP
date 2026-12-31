@@ -211,3 +211,7 @@ RC23 fue probado gráficamente por el usuario. RC24 fija el spawn de demo y por 
 ## RC25: texto y comandos
 
 Interfaz pública de referencia: [lista de RPC SA-MP](https://github.com/brunoo16/samp-packet-list/wiki/rpc-list), RPC 101 (cadena precedida por uint8), 50 (cadena precedida por uint32) y 93 (color RGBA uint32, longitud uint32, bytes). NEXUS implementa independientemente la lectura acotada de estos campos, entrega de callbacks Pawn/Lua, veto de texto, protección de repetición de 256 secuencias durante la sesión y salida fiable ordenada de la cola World. La recepción requiere spawn autorizado. El chat global se representa mediante RPC 93 con el nombre del emisor y no necesita avatares remotos. No se implementa todavía sincronización de otros jugadores ni diálogos legacy. Solo loopback.
+
+## RC26: chat por proximidad
+
+El chat normal de ambas familias de transporte usa el mismo filtro World: radio configurable (20 unidades), distancia 3D, mismo mundo virtual e interior, atenuación de color. El callback Pawn/Lua puede vetar difusión; `chat_auto_broadcast=false` permite reemplazarla desde el gamemode. `SendClientMessageToAll` no se vuelve local. La replicación gráfica legacy continúa pendiente.

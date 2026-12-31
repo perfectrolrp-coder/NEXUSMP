@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""NL-MP original native diagnostic desktop client."""
+import argparse
+import json
+from pathlib import Path
+import queue
+import threading
+import time
+from session import ClientSession, ProtocolError, SessionLost
+from scene_wire import SceneError
+
+VERSION = "0.1.0"
+BG, PANEL, TXT, MUTED, CYAN = "#10151e", "#192331", "#e7eef7", "#9badc1", "#53d8ce"
+
+def worker(host, port, name, actions, events, stop):
+    session = None
+    try:
+        session = ClientSession(host,port,name)
+        events.put(("connected",session.player_id))
+        next_scene = next_ui = 0
+        while not stop.is_set():
+            try:
+                action, arg = actions.get(timeout=.05)
+            except queue.Empty:
+                action = None
+            if action:
+                try:
+                    if action == "move":
+                        session.move(*arg)
+                        next_scene = 0
+                    elif action == "text":
+                        session.send_text(arg)
+                        next_ui = 0
+                except (ValueError, ProtocolError) as exc:
+                    if isinstance(exc, SessionLost):
+                        raise
+                    events.put(("notice",str(exc)))
+            now = time.monotonic()
+            if now >= next_ui:
+                for _, value, color in session.messages():
+                    events.put(("chat",(value,color)))
+                next_ui = now + .35
+            if now >= next_scene:
+                try:
+                    scene = session.scene()
+                    events.put(("scene",scene))
+                except SceneError:
+                    events.put(("notice","Escena incompleta; se actualizará."))
+                next_scene = time.monotonic() + .8
+    except Exception as exc:
+        events.put(("notice",str(exc)))
+    finally:
+        if session:
+            session.close()
+        events.put(("disconnected",None))
+
+def make_app(root):
+    import tkinter as tk
+    from tkinter import ttk
+    root.title(f"NL-MP {VERSION}")
+    root.geometry("1050x700")
+    root.minsize(760,540)
+    root.configure(bg=BG)
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    style.configure("TFrame",background=BG)
+    style.configure("Panel.TFrame",background=PANEL)
+    style.configure("TLabel",background=BG,foreground=TXT,font=("Segoe UI",10))
+    style.configure("TButton",background="#263b4c",foreground=TXT,padding=8)
+    style.map("TButton",background=[("active","#33576a"),("disabled","#222b35")])
+    style.configure("TEntry",fieldbackground=PANEL,foreground=TXT,insertcolor=TXT,padding=7)
+    style.configure("Treeview",background=PANEL,fieldbackground=PANEL,foreground=TXT,rowheight=25)
+    style.configure("Treeview.Heading",background="#253342",foreground=TXT)
+    root.columnconfigure(0,weight=1)
+    root.rowconfigure(1,weight=1)
+    header = ttk.Frame(root,padding=(20,16))
+    header.grid(row=0,column=0,sticky="ew")
+    ttk.Label(header,text="NL-MP",font=("Segoe UI",25,"bold"),foreground=CYAN).grid(row=0,column=0,sticky="w")
+    ttk.Label(header,text="Cliente nativo / "+VERSION,foreground=MUTED).grid(row=1,column=0,sticky="w")
+    for i,(label,default,width) in enumerate((("Servidor","127.0.0.1",16),("Puerto","7777",7),("Nombre","Rodrigo_Quetzal",22)),1):
+        ttk.Label(header,text=label,foreground=MUTED).grid(row=0,column=i,padx=(16,0),sticky="sw")
+        entry=ttk.Entry(header,width=width);entry.insert(0,default)
+        entry.grid(row=1,column=i,padx=(16,0),sticky="ew")
+        if i==1: host=entry
+        elif i==2: port=entry
+        else: name=entry
+    connect=ttk.Button(header,text="Conectar")
+    connect.grid(row=1,column=4,padx=(16,0))
+    disconnect=ttk.Button(header,text="Salir",state="disabled")
+    disconnect.grid(row=1,column=5,padx=(8,0))
+    header.columnconfigure(6,weight=1)
+
+    main=ttk.Frame(root,padding=(20,0,20,20));main.grid(row=1,column=0,sticky="nsew")
+    main.columnconfigure(0,weight=3);main.columnconfigure(1,weight=2)
+    main.rowconfigure(1,weight=3);main.rowconfigure(3,weight=1)
+    status=tk.StringVar(value="Sin conexión")
+    ttk.Label(main,textvariable=status,foreground=CYAN).grid(row=0,column=0,columnspan=2,sticky="w",pady=(0,8))
+    canvas=tk.Canvas(main,bg="#111d28",highlightthickness=1,highlightbackground="#304253",takefocus=True)
+    canvas.grid(row=1,column=0,sticky="nsew",padx=(0,12))
+    tree=ttk.Treeview(main,columns=("kind","id","model"),show="headings",height=7)
+    for col,title,width in (("kind","Entidad",85),("id","ID",48),("model","Nombre/modelo",125)):
+        tree.heading(col,text=title);tree.column(col,width=width,stretch=True)
+    tree.grid(row=1,column=1,sticky="nsew")
+    info=tk.StringVar(value="Vista 2D de diagnóstico • WASD sobre el mapa • sin colisiones")
+    ttk.Label(main,textvariable=info,foreground=MUTED).grid(row=2,column=0,columnspan=2,sticky="w",pady=8)
+    chat=tk.Text(main,bg=PANEL,fg=TXT,font=("Segoe UI",10),wrap="word",state="disabled",height=7,relief="flat",padx=10,pady=8)
+    chat.grid(row=3,column=0,columnspan=2,sticky="nsew")
+    bar=ttk.Frame(main);bar.grid(row=4,column=0,columnspan=2,sticky="ew",pady=(8,0));bar.columnconfigure(0,weight=1)
+    line=ttk.Entry(bar,state="disabled");line.grid(row=0,column=0,sticky="ew")
+    send=ttk.Button(bar,text="Enviar",state="disabled");send.grid(row=0,column=1,padx=(8,0))
+    events=queue.Queue(); actions=queue.Queue(maxsize=8); stop=None; thread=None; self_id=None; last_scene=None
+    def add(value,color=0x9badc1ff):
+        tag=f"c{color:08x}"
+        chat.configure(state="normal")
+        chat.tag_configure(tag,foreground=f"#{color>>8:06x}")
+        chat.insert("end",value+"\n",tag)
+        if int(chat.index("end-1c").split(".")[0])>300:
+            chat.delete("1.0","2.0")
+        chat.see("end");chat.configure(state="disabled")
+    def post(action,arg):
+        if thread and thread.is_alive() and stop and not stop.is_set():
+            try: actions.put_nowait((action,arg));return True
+            except queue.Full: return False
+        return False
+    def transmit(event=None):
+        value=line.get()
+        if value and post("text",value):line.delete(0,"end")
+        return "break"
+    def draw(scene=None):
+        nonlocal last_scene
+        if scene is not None:last_scene=scene
+        canvas.delete("all")
+        w,h=max(10,canvas.winfo_width()),max(10,canvas.winfo_height())
+        cx,cy=w/2,h/2
+        scale=max(.25,min(w,h)/400)
+        for n in range(-10,11):
+            x=cx+n*20*scale;y=cy+n*20*scale
+            canvas.create_line(x,0,x,h,fill="#233544");canvas.create_line(0,y,w,y,fill="#233544")
+        if not last_scene or self_id is None:
+            canvas.create_text(cx,cy,text="Conecta a NEXUS-MP",fill=MUTED,font=("Segoe UI",15))
+            return
+        rows=last_scene.rows
+        player=next((r for r in rows if r[0]=="P" and int(r[1])==self_id),None)
+        if not player:return
+        px,py,pz=map(float,player[4:7])
+        canvas.create_text(12,12,anchor="nw",text="ESCENA / POSICIÓN REAL",fill=MUTED)
+        canvas.create_oval(cx-20*scale,cy-20*scale,cx+20*scale,cy+20*scale,outline="#435d69",dash=(3,4))
+        for r in rows:
+            kind=r[0]; idx={"P":4,"V":3,"O":3,"D":6}[kind]
+            x,y=map(float,r[idx:idx+2]);sx=cx+(x-px)*scale;sy=cy-(y-py)*scale
+            if not 0<=sx<=w or not 0<=sy<=h:continue
+            color={"P":"#73a6fa","V":"#76c98d","O":"#e0b85e","D":"#bd9cf0"}[kind]
+            own=kind=="P" and int(r[1])==self_id
+            if own:color=CYAN
+            size=6 if own else 4
+            if kind=="P":canvas.create_oval(sx-size,sy-size,sx+size,sy+size,fill=color,outline="")
+            else:canvas.create_rectangle(sx-size,sy-size,sx+size,sy+size,fill=color,outline="")
+            if kind=="P":canvas.create_text(sx,sy-11,text=r[3],fill=color,anchor="s")
+        if scene is not None:
+            for item in tree.get_children():tree.delete(item)
+            for r in rows[:500]:
+                tree.insert("","end",values=({"P":"Jugador","V":"Vehículo","O":"Objeto","D":"Dinámico"}[r[0]],r[1],r[3] if r[0] in ("P","D") else r[2]))
+            info.set(f"X {px:.2f}   Y {py:.2f}   Z {pz:.2f}   |   Mundo {last_scene.world} / Interior {last_scene.interior}   |   {len(rows)} entidades • WASD")
+    def begin():
+        nonlocal thread,stop,actions
+        if thread and thread.is_alive():return
+        actions=queue.Queue(maxsize=8);stop=threading.Event()
+        status.set("Conectando…");connect.configure(state="disabled");disconnect.configure(state="normal")
+        thread=threading.Thread(target=worker,args=(host.get(),port.get(),name.get(),actions,events,stop),daemon=True)
+        thread.start()
+    def leave():
+        if stop:stop.set()
+        status.set("Desconectando…")
+        disconnect.configure(state="disabled")
+    def poll():
+        nonlocal self_id,last_scene
+        try:
+            for _ in range(100):
+                event,value=events.get_nowait()
+                if event=="connected":
+                    self_id=value;status.set(f"Conectado • ID {value} • ME2")
+                    line.configure(state="normal");send.configure(state="normal");canvas.focus_set()
+                elif event=="disconnected":
+                    self_id=None;last_scene=None;draw();status.set("Sin conexión")
+                    for item in tree.get_children():tree.delete(item)
+                    info.set("Vista 2D de diagnóstico • WASD sobre el mapa • sin colisiones")
+                    connect.configure(state="normal");disconnect.configure(state="disabled");line.configure(state="disabled");send.configure(state="disabled")
+                elif event=="scene":draw(value)
+                elif event=="chat":add(*value)
+                elif event=="notice":add(value,0xe6ac6aff)
+        except queue.Empty:pass
+        root.after(60,poll)
+    def close():
+        if stop:stop.set()
+        def await_close():
+            if thread and thread.is_alive():root.after(50,await_close)
+            else:root.destroy()
+        await_close()
+    connect.configure(command=begin);disconnect.configure(command=leave);send.configure(command=transmit)
+    line.bind("<Return>",transmit);canvas.bind("<Configure>",lambda e:draw())
+    canvas.bind("<Button-1>",lambda e:canvas.focus_set())
+    for key,delta in {"w":(0,1.5),"s":(0,-1.5),"a":(-1.5,0),"d":(1.5,0),"Up":(0,1.5),"Down":(0,-1.5),"Left":(-1.5,0),"Right":(1.5,0)}.items():
+        canvas.bind(f"<KeyPress-{key}>",lambda e,d=delta:post("move",d))
+    root.protocol("WM_DELETE_WINDOW",close);root.after(60,poll)
+    draw()
+
+def smoke(path,port,name,gui=True):
+    report={"version":VERSION}
+    s=ClientSession("127.0.0.1",port,name)
+    try:
+        scene=s.scene()
+        assert any(r[0]=="P" and int(r[1])==s.player_id for r in scene.rows)
+        report.update(connection=True,scene=True,entities=len(scene.rows))
+        start=s.position(); end=s.move(1,0)
+        assert abs(end[0]-start[0]-1)<.001
+        report["movement"]=True
+        s.send_text("NL-MP smoke")
+        assert any(m[1]==name+": NL-MP smoke" for m in s.messages())
+        report["chat"]=True
+    finally:s.close()
+    if gui:
+        import tkinter as tk
+        root=tk.Tk();root.withdraw();make_app(root);root.update_idletasks();root.update();root.destroy()
+        report["gui"]=True
+    Path(path).write_text(json.dumps(report,indent=2),encoding="utf-8")
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--smoke-test",type=Path)
+    parser.add_argument("--port",type=int,default=7777)
+    parser.add_argument("--name",default="NLMP_Smoke")
+    parser.add_argument("--no-gui",action="store_true")
+    args=parser.parse_args()
+    if args.smoke_test:smoke(args.smoke_test,args.port,args.name,not args.no_gui)
+    else:
+        import tkinter as tk
+        root=tk.Tk();make_app(root);root.mainloop()

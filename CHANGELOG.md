@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.0.0-rc26 — chat RP por proximidad / NL-MP 0.1.0
+
+- Chat normal de cliente nativo y legacy mediante una regla compartida de distancia 3D, dimensión, spawn legacy y color atenuado.
+- Radio configurable (20 por defecto); opción de desactivar difusión automática sin perder callbacks del gamemode y mensajes explícitos.
+- Cliente NL-MP independiente en `clients/nl-mp`: transporte ME2, escena inmutable, navegación de diagnóstico 2D, texto/commands y paquete Windows separado.
+- Prueba de interoperabilidad nativo/legacy, aislamiento de dimensiones, límites de distancia y veto Pawn.
+
 ## 1.0.0-rc25 — chat legacy y comandos
 
 - La prueba real de RC24 confirmó spawn y posición, pero no chat.

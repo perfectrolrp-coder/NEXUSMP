@@ -27,6 +27,11 @@ Config Config::load(const std::string& path) {
         else if(k=="tick_rate") c.tickRate=number(v,10,60);
         else if(k=="timeout_seconds") c.timeoutSeconds=number(v,5,300);
         else if(k=="stream_distance") c.streamDistance=number(v,50,1500);
+        else if(k=="chat_radius") c.chatRadius=number(v,1,200);
+        else if(k=="chat_auto_broadcast"){
+            if(v!="true"&&v!="false")throw std::runtime_error("chat_auto_broadcast must be true or false");
+            c.chatAutoBroadcast=v=="true";
+        }
         else if(k=="hostname") c.hostname=v;
         else if(k=="gamemode") c.gamemode=v;
         else if(k=="language") c.language=v;

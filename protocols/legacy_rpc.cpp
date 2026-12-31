@@ -252,7 +252,7 @@ std::optional<TextRequest> parseTextRequest(const Frame& frame){
         std::uint32_t ch;if(!bits.read(8,ch))return {};
         text.push_back(static_cast<char>(ch));
     }
-    if(!validText(text,120)||(id==50&&text.front()!='/'))return {};
+    if(!validText(text,120)||text.find_first_not_of(' ')==std::string::npos||(id==50&&text.front()!='/'))return {};
     return TextRequest{std::move(text),id==50};
 }
 RpcWire makeClientMessage(std::string_view text,unsigned color){

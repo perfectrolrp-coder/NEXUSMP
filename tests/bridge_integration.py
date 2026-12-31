@@ -41,7 +41,7 @@ public OnPlayerText(playerid,const text[])
 {
     assert(strlen(text)==120 && text[0]==233 && text[119]==241);
     SendClientMessage(playerid,0xAABBCCDD,text);
-    EngineLog("BRIDGE_CHAT");return 1;
+    EngineLog("BRIDGE_CHAT");return 0;
 }
 public OnPlayerCommandText(playerid,const cmdtext[])
 {

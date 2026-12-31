@@ -41,6 +41,7 @@ bool World::approveLegacySpawn(unsigned id,std::uint64_t generation){
 bool World::completeLegacySpawn(unsigned id,std::uint64_t generation){
     auto* p=getById(id);
     if(!p||p->generation!=generation||!p->token.empty()||!spawn(id,false))return false;
+    p->legacySpawned=true;
     emit({EventType::Spawn,id,p->name,p->position,{}});
     return true;
 }
@@ -104,7 +105,7 @@ bool World::attack(unsigned attacker,unsigned victim,Clock::time_point now){
 }
 bool World::legacyChat(unsigned id,std::uint64_t generation,const std::string& text,bool isCommand){
     auto* p=getById(id);
-    if(!p||p->generation!=generation||!p->token.empty()||!validText(text,120)||
+    if(!p||p->generation!=generation||!p->token.empty()||!p->legacySpawned||!validText(text,120)||
        (isCommand&&text.front()!='/'))return false;
     if(!legacyChatListener_)return !isCommand;
     return legacyChatListener_({isCommand?EventType::Command:EventType::Text,id,p->name,p->position,text});
