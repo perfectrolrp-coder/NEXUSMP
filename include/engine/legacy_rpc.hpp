@@ -23,7 +23,8 @@ struct RpcWire {
 using VehicleModelFlags=std::array<std::uint8_t,212>;
 RpcWire makePlayerInit(unsigned playerId,std::string_view hostname,unsigned tickRate,
     const VehicleModelFlags& models);
-std::optional<std::uint16_t> parseClassRequest(const Frame& frame);
+// SA-MP sends a 32-bit class index; some compatible peers use 16 bits.
+std::optional<std::uint32_t> parseClassRequest(const Frame& frame);
 // Snapshot of the one supported class; an authorization cannot outlive a
 // changed spawn configuration. No weapons are granted by this adapter.
 struct SpawnPoint {

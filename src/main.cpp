@@ -150,7 +150,7 @@ int main(int argc,char** argv){
         for(int i=1;i<argc;++i){
             const std::string arg=argv[i];
             if(arg=="--help"){std::cout<<"engine-server [--config FILE] [--no-console] [--duration SECONDS] [--check-config]\n";return 0;}
-            if(arg=="--version"){std::cout<<"NEXUS-MP 1.0.0-rc21\n";return 0;}
+            if(arg=="--version"){std::cout<<"NEXUS-MP 1.0.0-rc22\n";return 0;}
             if(arg=="--config"&&i+1<argc)config=argv[++i];
             else if(arg=="--no-console")console=false;
             else if(arg=="--check-config")validate=true;
@@ -160,7 +160,7 @@ int main(int argc,char** argv){
                 console=false;
             }else throw std::runtime_error("Invalid argument: "+arg);
         }
-        std::cout<<"NEXUS-MP 1.0.0-rc21\n";
+        std::cout<<"NEXUS-MP 1.0.0-rc22\n";
         auto settings=engine::Config::load(config);
         if(validate){std::cout<<"[core] Configuration syntax and settings valid (runtime not started).\n";return 0;}
         if(settings.allowRemoteDevelopment&&settings.bind!="127.0.0.1")std::cerr<<"[warning] Development network bind enabled; use an isolated network.\n";

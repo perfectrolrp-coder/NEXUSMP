@@ -1,5 +1,11 @@
 # Cambios
 
+## 1.0.0-rc22 — compatibilidad de la petición de clase SA-MP
+
+- RPC 128: acepta el índice completo de 32 bits del cliente SA-MP y el formato de 16 bits de pares compatibles. Los índices fuera de rango no se truncan a clase 0.
+- Diagnóstico acotado por sesión de metadatos RPC tras el ingreso, rechazo de RPC 128 y fase de caducidad. No se registran cargas útiles ni credenciales.
+- Validación con cliente real de RC21: ingreso e interfaz de selección visibles; no se confirmó spawn. RC22 corrige una incompatibilidad probable; requiere repetir la prueba real.
+
 ## 1.0.0-rc21 — autorización y primer spawn legacy
 
 - RPC 129: solicitud vacía exacta, respuesta fiable ordenada uint32 (0/1). RPC 52: confirmación vacía; una transición World y un callback OnPlayerSpawn por ingreso.

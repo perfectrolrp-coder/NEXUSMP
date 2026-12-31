@@ -1,4 +1,4 @@
-# NEXUS-MP — 1.0.0-rc21 (spawn inicial legacy experimental)
+# NEXUS-MP — 1.0.0-rc22 (compatibilidad de selección legacy experimental)
 
 Nombre del proyecto: NEXUS-MP. Se conserva engine-server como alias técnico compatible.
 
@@ -10,10 +10,10 @@ con sus avisos de licencia en third_party/pawn.
 
 ## Aviso de entrega
 
-RC21 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
+RC22 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
 No se debe anunciar como servidor SA-MP/open.mp jugable ni exponer a Internet:
 los transportes ME1/ME2 no tienen cifrado/autenticación de cuentas, control de físicas,
-anticheat completo o pruebas de producción. RC21 agrega la autorización RPC 129 y la confirmación RPC 52 tras InitGame y la previsualización RC20. La autorización respeta la clase seleccionada y los callbacks Pawn/Lua. Las pruebas son de protocolo con clientes sintéticos; no se ha demostrado la inicialización gráfica ni el gameplay.
+anticheat completo o pruebas de producción. RC21 agrega la autorización RPC 129 y la confirmación RPC 52 tras InitGame y la previsualización RC20. La autorización respeta la clase seleccionada y los callbacks Pawn/Lua. RC22 admite solicitudes de clase con índice de 32 y 16 bits. La prueba aportada de RC21 en SA-MP 0.3.7-R2 mostró la interfaz de selección, sin personaje ni spawn. Los cambios RC22 requieren una nueva prueba gráfica; los tests automatizados usan pares sintéticos.
 La prioridad de una versión estable es la interoperabilidad real.
 
 ## Estado real
@@ -48,8 +48,8 @@ La prioridad de una versión estable es la interoperabilidad real.
 | Pasajeros y velocidad cinemática | Implementados y probados por protocolo propio |
 | Física de colisión, replicación push | Pendiente |
 | Autenticación, cifrado, despliegue público | Pendiente |
-| Linux | RC21 compilado y probado con Make; CMake también disponible |
-| Windows | La receta PE32+ AMD64 con Zig y MSVC/CI están incluidas. RC21 requiere recompilación y verificación en Windows. |
+| Linux | RC22 compilado y probado con Make; CMake también disponible |
+| Windows | La receta PE32+ AMD64 con Zig y MSVC/CI están incluidas. RC22 requiere recompilación y verificación en Windows. |
 
 **No sustituye todavía a samp-server u omp-server.** Ejecuta AMX y Lua
 escritos para su API propia, pero no proporciona las nativas completas de

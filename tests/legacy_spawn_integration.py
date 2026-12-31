@@ -107,7 +107,7 @@ def with_pawn(cfg, demo):
             emit(a,port,5,b"",id=129);decision(a.recv(1232),3,1,False);send(a,ack(3),port)
             class_req(a,port,6,8);preview(a.recv(1232),4,2,DENIED);send(a,ack(4),port)
             emit(a,port,7,b"",id=129);decision(a.recv(1232),5,3,False);send(a,ack(5),port)
-            class_req(a,port,8,0);preview(a.recv(1232),6,4,VALID)
+            class_req(a,port,8,0,width=4);preview(a.recv(1232),6,4,VALID)
             # The next valid request proves receipt of a sent preview without an ACK.
             emit(a,port,9,b"",id=129)
             grant=a.recv(1232);decision(grant,7,5,True)

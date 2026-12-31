@@ -167,15 +167,16 @@ RpcWire makePlayerInit(unsigned playerId,std::string_view hostname,unsigned tick
     data.little(0,4); // vehicle friendly fire off (32-bit field)
     return data.envelope(139);
 }
-std::optional<std::uint16_t> parseClassRequest(const Frame& frame){
+std::optional<std::uint32_t> parseClassRequest(const Frame& frame){
     if(!frame.reliable()||frame.messageType!=20||frame.payloadBits<16||
        frame.payloadBits>64||frame.payload.size()!=(frame.payloadBits+7u)/8u)return {};
     Bits bits(frame.payload,frame.payloadBits);
     std::uint32_t type,id,count,index;
     if(!bits.read(8,type)||type!=20||!bits.read(8,id)||id!=128||
-       !bits.compressed32(count)||count!=16||bits.remaining()!=16||
-       !bits.le(2,index))return {};
-    return static_cast<std::uint16_t>(index);
+       !bits.compressed32(count)||(count!=16&&count!=32)||bits.remaining()!=count||
+       !bits.le(count/8,index))return {};
+    // Preserve all 32 bits: invalid indices must never alias the valid class 0.
+    return index;
 }
 bool SpawnPoint::matches(const Gameplay& game) const{
     return skin==game.spawnSkin&&position.x==game.spawn.x&&position.y==game.spawn.y&&

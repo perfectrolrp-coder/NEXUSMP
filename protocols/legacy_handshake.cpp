@@ -68,7 +68,8 @@ class LegacyHandshake final:public Protocol {
         std::uint16_t nextRpcOrder=0;
         // Bounded reliable application replay ledger, shared by RPC 128/129/52.
         std::vector<std::uint16_t> rpcSequences;
-        std::optional<std::uint16_t> deferredClass;
+        std::optional<std::uint32_t> deferredClass;
+        unsigned diagnosticFrames=0;
         std::optional<legacy::SpawnPoint> selectedClass;
         bool spawnAuthorized=false,spawnGrantSent=false,spawnCompleted=false;
     };
@@ -109,7 +110,7 @@ class LegacyHandshake final:public Protocol {
         state.tx=Transmission{seq,std::move(wire),now,0,purpose};
         return true;
     }
-    void preview(Peer peer,Opening& state,std::uint16_t index,Clock::time_point now){
+    void preview(Peer peer,Opening& state,std::uint32_t index,Clock::time_point now){
         auto* p=currentPlayer(peer,state);
         if(!p||!queueRpc(state,legacy::makeClassPreview(index,p->game),TxPurpose::ClassPreview,now)){
             failLocal(peer,state,"timeout");return;
@@ -332,7 +333,15 @@ public:
     void tick(Clock::time_point now)override{
         std::erase_if(pending_,[&](const auto& entry){
             const auto& state=entry.second;
-            if(now>=state.deadline){dropPlayer(entry.first,state,"timeout");return true;}
+            if(now>=state.deadline){
+                if(state.playerGeneration){
+                    std::cout<<"[legacy] Provisional session expired; phase="
+                             <<(state.spawnCompleted?"spawn-completed":state.spawnAuthorized?"spawn-authorized":
+                               state.selectedClass?"class-selected":state.initConfirmed?"awaiting-class":
+                               state.initSent?"awaiting-init-ack":"joined")<<".\n";
+                }
+                dropPlayer(entry.first,state,"timeout");return true;
+            }
             if(state.playerGeneration){
                 auto* p=world_.get(entry.first);
                 return !p||p->generation!=state.playerGeneration;
@@ -446,6 +455,15 @@ public:
             }
             if(frame.messageType==rpc){
                 if(state.playerGeneration){
+                    // Bounded metadata trace after join; never retain or output raw payloads.
+                    if(state.diagnosticFrames<16&&frame.payloadBits>=16&&frame.payload.size()>=2){
+                        ++state.diagnosticFrames;
+                        std::cout<<"[legacy] Post-join RPC "<<byte(frame.payload[1])
+                                 <<"; frame bits="<<frame.payloadBits
+                                 <<", reliability="<<unsigned(frame.reliability)<<".\n";
+                        if(byte(frame.payload[1])==128&&!legacy::parseClassRequest(frame))
+                            std::cout<<"[legacy] RPC 128 rejected: invalid length, envelope or reliability.\n";
+                    }
                     receiveClass(peer,state,frame,now);
                     receiveSpawnRequest(peer,state,frame,now);
                     receiveSpawnConfirmation(peer,state,frame,now);

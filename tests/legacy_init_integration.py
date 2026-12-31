@@ -86,8 +86,8 @@ def enter(s,port,name,player,hostname):
     init(first,player,hostname)
     return first
 
-def class_req(s,port,seq,index):
-    emit(s,port,seq,index.to_bytes(2,"little"),id=128)
+def class_req(s,port,seq,index,width=2):
+    emit(s,port,seq,index.to_bytes(width,"little"),id=128)
 
 def stop(p,reader,output):
     p.terminate()
@@ -125,15 +125,15 @@ def run():
                 # Exact retransmission when the client does not ACK.
                 send(a,ack(3),port);assert a.recv(1232)==first
                 # Valid class request is application progress even if the Init ACK was lost.
-                class_req(a,port,5,0)
+                class_req(a,port,5,0,width=4)
                 selected=a.recv(1232);preview(selected,3,1,valid)
                 # Repeat same reliable sequence without advancing sequence/index.
-                class_req(a,port,5,0);assert a.recv(1232)==selected
+                class_req(a,port,5,0,width=4);assert a.recv(1232)==selected
                 # A later request is deferred rather than replacing the outstanding frame.
-                class_req(a,port,6,7)
+                class_req(a,port,6,65536,width=4)
                 send(a,ack(3),port);preview(a.recv(1232),4,2,denied)
                 send(a,ack(4),port)
-                class_req(a,port,6,7);quiet(a)
+                class_req(a,port,6,65536,width=4);quiet(a)
                 # Second endpoint has independent World ID, sequence, order and explicit ACK.
                 enter(b,port,b"PreviewB",1,hostname);count(port,2)
                 send(b,ack(2),port)
@@ -155,12 +155,13 @@ def run():
         assert logs.count("RPC 139 InitGame queued")==3,logs
         assert "RPC 139 InitGame transport ACK confirmed" in logs and "progress inferred from class request" in logs,logs
         assert logs.count("RPC 128 class preview queued")==3,logs
+        assert "requested index=65536" in logs and "RPC 128 rejected: invalid length" in logs,logs
         assert "provisional World player removed" in logs,logs
         assert "Jugador conectado:" in logs and "PreviewA" in logs,logs
         cfg.write_text("legacy_init=true\n")
         check=subprocess.run([sys.argv[1],"--check-config","--config",str(cfg)],capture_output=True,text=True,timeout=5)
         assert check.returncode!=0 and "legacy_init requires legacy_join=true" in check.stdout+check.stderr
-        print("PASS legacy InitGame/Class: exact bits, ordered RPC, retries, implicit/explicit ACK, duplicate/deferred class, Pawn spawn preview, endpoints, failure cleanup")
+        print("PASS legacy InitGame/Class: 16/32-bit indices without truncation, exact bits, ordered RPC, retries, implicit/explicit ACK, duplicate/deferred class, Pawn spawn preview, endpoints, failure cleanup")
 
         # Independent Lua runtime path, when available (Windows fixture intentionally Pawn-only).
         if os.environ.get("NEXUS_TEST_PAWN_ONLY")=="1":

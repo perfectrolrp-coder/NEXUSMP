@@ -187,3 +187,11 @@ contiene un uint32 little-endian: 0 deniega, 1 autoriza.
 Prueba: `tests/legacy_spawn_integration.py` en Linux y en la matriz Windows
 Pawn-only. Emplea peers sintéticos y fixtures temporales originales. Ningún
 archivo de gamemode privado es necesario.
+
+## RC22: solicitud de clase del cliente real
+
+La prueba aportada por el usuario con RC21 en SA-MP 0.3.7-R2 confirmó RPC 25 e InitGame (pantalla de selección), pero no hubo RPC 128 aceptado ni spawn. El adaptador exigía exactamente 16 bits para el índice de clase. La referencia de eventos del cliente SA-MP usa un entero de 32 bits; la interfaz pública de open.mp usa 16. El adaptador acepta ambas longitudes exactas y mantiene el índice completo (solo la clase cero es válida).
+
+Referencias de interfaz: [eventos SA-MP](https://github.com/eweest/lua-samp/blob/main/moonloader/lib/samp/events.lua) y [NetCode class.hpp de open.mp](https://github.com/openmultiplayer/open.mp/blob/master/Shared/NetCode/class.hpp). No se copió código de estas referencias.
+
+Se registran hasta 16 RPC posteriores a Join por sesión, únicamente sus metadatos (ID, cantidad de bits total y fiabilidad). Una caducidad registra su fase. No cambia la sesión provisional de 10 segundos ni se acepta sincronización de movimiento.
