@@ -162,7 +162,7 @@ if __name__=="__main__":
                 assert rules["legacy_gameplay"]=="unsupported"
                 assert rules["legacy_handshake"]=="experimental"
                 assert rules["legacy_transport"]=="experimental-ack"
-                assert query("127.0.0.1",port,"r")["engine_version"]=="1.0.0-rc24"
+                assert query("127.0.0.1",port,"r")["engine_version"]=="1.0.0-rc25"
                 with open_socket(port) as n:
                     n.send(b"ME1 HELLO NativeTest")
                     token=n.recv(1232).split()[2]

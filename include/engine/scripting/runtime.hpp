@@ -9,6 +9,8 @@ public:
     virtual void start(const std::string& script)=0;
     virtual void event(const PlayerEvent& event)=0;
     virtual bool requestSpawn(unsigned playerId)=0;
+    // Text: true allows default broadcast. Command: true means handled.
+    virtual bool legacyChat(const PlayerEvent& event)=0;
     virtual void timer(const TimerFired& timer)=0;
     virtual void poll(){}
     virtual void stop()=0;

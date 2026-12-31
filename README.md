@@ -1,4 +1,4 @@
-# NEXUS-MP — 1.0.0-rc24 (spawn y posición legacy experimental)
+# NEXUS-MP — 1.0.0-rc25 (chat y comandos legacy experimental)
 
 Nombre del proyecto: NEXUS-MP. Se conserva engine-server como alias técnico compatible.
 
@@ -10,10 +10,10 @@ con sus avisos de licencia en third_party/pawn.
 
 ## Aviso de entrega
 
-RC24 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
+RC25 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
 No se debe anunciar como servidor SA-MP/open.mp jugable ni exponer a Internet:
 los transportes ME1/ME2 no tienen cifrado/autenticación de cuentas, control de físicas,
-anticheat completo o pruebas de producción. RC21 agrega la autorización RPC 129 y la confirmación RPC 52 tras InitGame y la previsualización RC20. La autorización respeta la clase seleccionada y los callbacks Pawn/Lua. RC22 admite solicitudes de clase con índice de 32 y 16 bits. La prueba aportada de RC22 en SA-MP 0.3.7-R2 confirmó RPC 128 y recibió RPC 129 de 32 bits sin aprobarlo. RC23 admite las dos formas exactas de RPC vacío (24/32 bits) para 129/52, preservando los controles de spawn. La prueba gráfica de RC23 aportada por el usuario confirmó el spawn, pero la sesión caducaba sin actividad reconocida. RC24 establece el spawn inicial por defecto y de las demos en (1263.2261, -1563.6696, 13.6910), skin 188 y ángulo 90. Acepta posición entrante del paquete 207 después del spawn; los tests automatizados usan pares sintéticos y falta validar RC24 con el cliente real.
+anticheat completo o pruebas de producción. RC21 agrega la autorización RPC 129 y la confirmación RPC 52 tras InitGame y la previsualización RC20. La autorización respeta la clase seleccionada y los callbacks Pawn/Lua. RC22 admite solicitudes de clase con índice de 32 y 16 bits. La prueba aportada de RC22 en SA-MP 0.3.7-R2 confirmó RPC 128 y recibió RPC 129 de 32 bits sin aprobarlo. RC23 admite las dos formas exactas de RPC vacío (24/32 bits) para 129/52, preservando los controles de spawn. La prueba gráfica de RC23 aportada por el usuario confirmó el spawn, pero la sesión caducaba sin actividad reconocida. RC24 establece el spawn inicial por defecto y de las demos en (1263.2261, -1563.6696, 13.6910), skin 188 y ángulo 90. Acepta posición entrante del paquete 207 después del spawn; El registro real del usuario RC24 confirmó recepción del paquete 207 y aproximadamente 80 segundos de sesión. RC25 conecta RPC 101 (chat), RPC 50 (comando) y RPC 93 (mensaje de servidor) con Pawn/Lua. Las pruebas automatizadas RC25 usan pares sintéticos; la prueba gráfica del chat sigue pendiente.
 La prioridad de una versión estable es la interoperabilidad real.
 
 ## Estado real
@@ -30,6 +30,7 @@ La prioridad de una versión estable es la interoperabilidad real.
 | InitGame / clase 0 (RPC 139/128) | Experimental RC20: bits exactos, entrega fiable ordenada y spawn leído del World; pruebas sintéticas con Pawn y Lua en Linux |
 | Spawn inicial (RPC 129/52) | Experimental RC21: permiso tras clase válida, callbacks Pawn/Lua y transición World única, sin sincronización |
 | Posición entrante a pie (207) | Experimental RC24: posición World y callback de movimiento; caducidad según timeout_seconds; sin replicación saliente ni anticheat |
+| Chat y comandos legacy | Experimental RC25: recepción RPC 101/50, callbacks, veto de chat, salida RPC 93 fiable, chat global por nombre entre sesiones con spawn; no avatares remotos |
 | Conexión directa de juego SA-MP 0.3.7 / 0.3.DL y open.mp | RC23 confirmó spawn gráfico con 0.3.7-R2; pendientes replicación, vehículos, RPC de gameplay y autenticación de cuenta; 0.3.DL no admitido aún |
 | Gateway opcional HTTP/ME2 con un host existente | Compilado; prueba extremo a extremo con host simulado, no host real |
 | Subconjunto SDK estilo legacy, cadenas y TimerEx Pawn | Implementado y probado |
@@ -49,8 +50,8 @@ La prioridad de una versión estable es la interoperabilidad real.
 | Pasajeros y velocidad cinemática | Implementados y probados por protocolo propio |
 | Física de colisión, replicación push | Pendiente |
 | Autenticación, cifrado, despliegue público | Pendiente |
-| Linux | Make y CMake disponibles; consultar validación de RC24 |
-| Windows | La receta PE32+ AMD64 con Zig y MSVC/CI están incluidas. RC24 requiere recompilación y verificación en Windows. |
+| Linux | Make y CMake disponibles; consultar validación de RC25 |
+| Windows | La receta PE32+ AMD64 con Zig y MSVC/CI están incluidas. RC25 requiere recompilación y verificación en Windows. |
 
 **No sustituye todavía a samp-server u omp-server.** Ejecuta AMX y Lua
 escritos para su API propia, pero no proporciona las nativas completas de

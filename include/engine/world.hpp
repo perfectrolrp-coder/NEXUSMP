@@ -33,6 +33,9 @@ public:
     void setListener(Listener listener){listener_=std::move(listener);}
     using SpawnRequestListener=std::function<bool(unsigned)>;
     void setSpawnRequestListener(SpawnRequestListener listener){spawnRequestListener_=std::move(listener);}
+    using LegacyChatListener=std::function<bool(const PlayerEvent&)>;
+    void setLegacyChatListener(LegacyChatListener listener){legacyChatListener_=std::move(listener);}
+    bool legacyChat(unsigned id,std::uint64_t generation,const std::string& text,bool isCommand);
     bool approveLegacySpawn(unsigned id,std::uint64_t generation);
     bool completeLegacySpawn(unsigned id,std::uint64_t generation);
     Player* get(Peer peer);
@@ -134,5 +137,6 @@ private:
     std::vector<Player*> playersById_;
     Listener listener_;
     SpawnRequestListener spawnRequestListener_;
+    LegacyChatListener legacyChatListener_;
 };
 }

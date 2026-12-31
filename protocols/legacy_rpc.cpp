@@ -238,6 +238,31 @@ std::optional<Position> parseOnFootPosition(const Frame& frame){
     }
     return pos;
 }
+std::optional<TextRequest> parseTextRequest(const Frame& frame){
+    if(!frame.reliable()||frame.messageType!=20||frame.payloadBits<16||
+       frame.payloadBits>1100||frame.payload.size()!=(frame.payloadBits+7u)/8u)return {};
+    Bits bits(frame.payload,frame.payloadBits);
+    std::uint32_t kind,id,count,length;
+    if(!bits.read(8,kind)||kind!=20||!bits.read(8,id)||(id!=101&&id!=50)||
+       !bits.compressed32(count)||count!=bits.remaining()||count%8||
+       !bits.le(id==101?1:4,length)||!length||length>120||
+       bits.remaining()!=length*8)return {};
+    std::string text; text.reserve(length);
+    for(unsigned i=0;i<length;++i){
+        std::uint32_t ch;if(!bits.read(8,ch))return {};
+        text.push_back(static_cast<char>(ch));
+    }
+    if(!validText(text,120)||(id==50&&text.front()!='/'))return {};
+    return TextRequest{std::move(text),id==50};
+}
+RpcWire makeClientMessage(std::string_view text,unsigned color){
+    if(text.empty()||text.size()>144)return {};
+    Output data;
+    data.little(color,4);
+    data.little(static_cast<std::uint32_t>(text.size()),4);
+    for(unsigned char ch:text)data.little(ch,1);
+    return data.envelope(93);
+}
 RpcWire makeClassPreview(unsigned classId,const Gameplay& game){
     // RPC 128 response, public NetCode/class.hpp, 0.3.7 variant (no DL field).
     // Refuse classes other than the single demo class and incompatible skins.

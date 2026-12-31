@@ -102,6 +102,13 @@ bool World::attack(unsigned attacker,unsigned victim,Clock::time_point now){
     if(!w||!g.weapons.contains(w)||!g.weapons.at(w)||distanceSquared(a->position,b->position)>900.0f||now-g.shot<std::chrono::milliseconds(500))return false;
     --g.weapons[w];g.shot=now;return damage(victim,attacker,25,true);
 }
+bool World::legacyChat(unsigned id,std::uint64_t generation,const std::string& text,bool isCommand){
+    auto* p=getById(id);
+    if(!p||p->generation!=generation||!p->token.empty()||!validText(text,120)||
+       (isCommand&&text.front()!='/'))return false;
+    if(!legacyChatListener_)return !isCommand;
+    return legacyChatListener_({isCommand?EventType::Command:EventType::Text,id,p->name,p->position,text});
+}
 bool World::command(unsigned id,const std::string& cmd){auto* p=getById(id);if(!p||!validText(cmd,120)||cmd.front()!='/')return false;emit({EventType::Command,id,p->name,p->position,cmd});return true;}
 bool World::message(unsigned id,const std::string& text,std::optional<unsigned> color){
     auto* p=getById(id);if(!p||!validText(text,200))return false;auto& g=p->game;if(g.messageSerial==std::numeric_limits<unsigned>::max())return false;

@@ -69,6 +69,12 @@ public:
             const bool luaAllowed=!lua_||lua_->requestSpawn(id);
             return pawnAllowed&&luaAllowed;
         });
+        world_.setLegacyChatListener([this](const engine::PlayerEvent& event){
+            const bool command=event.type==engine::EventType::Command;
+            const bool pawnResult=pawn_?pawn_->legacyChat(event):!command;
+            const bool luaResult=lua_?lua_->legacyChat(event):!command;
+            return command?(pawnResult||luaResult):(pawnResult&&luaResult);
+        });
         world_.setListener([this](const engine::PlayerEvent& event){
             if(pawn_&&pawn_->running())pawn_->event(event);
             if(lua_&&lua_->running())lua_->event(event);
@@ -76,8 +82,8 @@ public:
     }
     void run(unsigned duration){
         std::cout<<"[core] Listening UDP "<<config_.bind<<':'<<config_.port<<" | "<<config_.tickRate<<" Hz\n";
-        std::cout<<"[core] Ready. Native gameplay; legacy join/spawn and incoming on-foot position are experimental.\n";
-        if(config_.legacyHandshake)std::cout<<"[legacy] Experimental UDP transport enabled; no outbound gameplay replication.\n";
+        std::cout<<"[core] Ready. Native gameplay; legacy join/spawn, incoming on-foot position and chat are experimental.\n";
+        if(config_.legacyHandshake)std::cout<<"[legacy] Experimental UDP transport enabled; chat RPC 93 enabled after spawn; no avatar replication.\n";
         auto started=engine::Clock::now();
         auto next=started, cleanup=started;
         const auto step=std::chrono::microseconds(1000000/config_.tickRate);
@@ -150,7 +156,7 @@ int main(int argc,char** argv){
         for(int i=1;i<argc;++i){
             const std::string arg=argv[i];
             if(arg=="--help"){std::cout<<"engine-server [--config FILE] [--no-console] [--duration SECONDS] [--check-config]\n";return 0;}
-            if(arg=="--version"){std::cout<<"NEXUS-MP 1.0.0-rc24\n";return 0;}
+            if(arg=="--version"){std::cout<<"NEXUS-MP 1.0.0-rc25\n";return 0;}
             if(arg=="--config"&&i+1<argc)config=argv[++i];
             else if(arg=="--no-console")console=false;
             else if(arg=="--check-config")validate=true;
@@ -160,7 +166,7 @@ int main(int argc,char** argv){
                 console=false;
             }else throw std::runtime_error("Invalid argument: "+arg);
         }
-        std::cout<<"NEXUS-MP 1.0.0-rc24\n";
+        std::cout<<"NEXUS-MP 1.0.0-rc25\n";
         auto settings=engine::Config::load(config);
         if(validate){std::cout<<"[core] Configuration syntax and settings valid (runtime not started).\n";return 0;}
         if(settings.allowRemoteDevelopment&&settings.bind!="127.0.0.1")std::cerr<<"[warning] Development network bind enabled; use an isolated network.\n";

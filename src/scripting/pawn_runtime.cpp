@@ -549,6 +549,16 @@ public:
         cell decision=0;
         return exec(index,"OnPlayerRequestSpawn",args,&decision)&&decision!=0;
     }
+    bool legacyChat(const PlayerEvent& e)override{
+        const bool command=e.type==EventType::Command;
+        if(!running_)return false;
+        const char* callback=command?"OnPlayerCommandText":"OnPlayerText";
+        int index=0;
+        if(amx_FindPublic(&vm_,callback,&index)!=AMX_ERR_NONE)return !command;
+        const std::array<Arg,2> args{static_cast<cell>(e.playerId),std::string_view(e.detail)};
+        cell decision=0;
+        return exec(index,callback,args,&decision)&&decision!=0;
+    }
     void event(const PlayerEvent& e)override{
         cell id=static_cast<cell>(e.playerId);
         switch(e.type){

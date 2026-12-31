@@ -1,5 +1,13 @@
 # Cambios
 
+## 1.0.0-rc25 — chat legacy y comandos
+
+- La prueba real de RC24 confirmó spawn y posición, pero no chat.
+- RPC 101 y 50: recepción acotada con bytes extendidos, acceso solo tras spawn, ventana antirrepetición y límite de ocho solicitudes por segundo por sesión.
+- OnPlayerText y OnPlayerCommandText Pawn/Lua: retorno 0/false veta chat o indica comando no manejado. Ambas VMs pueden votar si se usa dual scripting.
+- RPC 93: entrega fiable ordenada de EngineMessage, SendClientMessage y SendClientMessageToAll desde la cola World, incluido el mensaje de bienvenida. Mensajes largos se dividen en segmentos de 144 bytes.
+- Chat global con prefijo de nombre para jugadores legacy ya spawneados, sin requerir replicación de avatares. Comando no manejado recibe respuesta. No modifica fuentes Pawn/.inc ni spawn.
+
 ## 1.0.0-rc24 — spawn fijo y actividad a pie experimental
 
 - RC23 confirmó el spawn gráfico en SA-MP 0.3.7-R2; la sesión caducaba tras el spawn por falta de actividad reconocida.

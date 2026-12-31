@@ -40,6 +40,12 @@ RpcWire makeSpawnResponse(bool allowed);
 // Client-to-server packet 207: exact uncompressed on-foot layout. Only
 // position is returned; health, armour, weapons and actions are not trusted.
 std::optional<Position> parseOnFootPosition(const Frame& frame);
+// Client chat (101: uint8 length) / command (50: uint32 length).
+struct TextRequest {std::string text;bool command;};
+std::optional<TextRequest> parseTextRequest(const Frame& frame);
+// Server RPC 93, maximum 144 bytes per message. No client-side player
+// identity is necessary (peer replication is not yet supported).
+RpcWire makeClientMessage(std::string_view text,unsigned color);
 // A single experimental class derived from the existing World/Script spawn state.
 RpcWire makeClassPreview(unsigned classId,const Gameplay& game);
 }

@@ -3,6 +3,7 @@
 #include "engine/legacy_auth.hpp"
 #include "engine/legacy_rpc.hpp"
 #include <array>
+#include <bitset>
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -43,7 +44,7 @@ static std::string twoByteValue(unsigned id,unsigned value){
     return {static_cast<char>(id),static_cast<char>(value&255),static_cast<char>(value>>8)};
 }
 class LegacyHandshake final:public Protocol {
-    enum class TxPurpose { Challenge, Acceptance, InitGame, ClassPreview, SpawnDecision };
+    enum class TxPurpose { Challenge, Acceptance, InitGame, ClassPreview, SpawnDecision, ClientMessage };
     struct Transmission {
         std::uint16_t sequence;
         std::string wire;
@@ -73,6 +74,15 @@ class LegacyHandshake final:public Protocol {
         std::optional<legacy::SpawnPoint> selectedClass;
         bool spawnAuthorized=false,spawnGrantSent=false,spawnCompleted=false;
         std::optional<std::uint16_t> lastFootSequence;
+        // Live sequence window across on-foot and text traffic. Unlike the
+        // finite handshake ledger, it advances for long-running sessions.
+        std::optional<std::uint16_t> liveHighest;
+        std::bitset<256> liveSeen;
+        Clock::time_point chatWindow{};
+        unsigned chatCount=0;
+        unsigned lastMessageSerial=0;
+        std::string messageRemainder;
+        unsigned remainderColor=0xffffffffu;
     };
     std::unordered_map<Peer,Opening,PeerHash> pending_;
     std::mt19937 random_{std::random_device{}()};
@@ -203,6 +213,73 @@ class LegacyHandshake final:public Protocol {
         progress(peer,state,now);
         std::cout<<"[legacy] RPC 52 initial World spawn completed; OnPlayerSpawn dispatched. Awaiting valid on-foot updates.\n";
     }
+    bool rememberLive(Opening& state,std::uint16_t sequence){
+        if(!state.liveHighest){
+            state.liveHighest=sequence;state.liveSeen.set(0);return true;
+        }
+        const auto forward=static_cast<std::uint16_t>(sequence-*state.liveHighest);
+        if(forward&&forward<0x8000u){
+            if(forward>=state.liveSeen.size())state.liveSeen.reset();
+            else state.liveSeen<<=forward;
+            state.liveHighest=sequence;state.liveSeen.set(0);return true;
+        }
+        const auto back=static_cast<std::uint16_t>(*state.liveHighest-sequence);
+        if(back>=state.liveSeen.size()||state.liveSeen.test(back))return false;
+        state.liveSeen.set(back);return true;
+    }
+    void receiveText(Peer peer,Opening& state,const legacy::Frame& frame,Clock::time_point now){
+        if(!spawnEnabled_||state.failed||!state.spawnCompleted)return;
+        auto* p=currentPlayer(peer,state);
+        if(!p)return;
+        auto request=legacy::parseTextRequest(frame);
+        if(!request||!rememberLive(state,frame.sequence))return;
+        if(now-state.chatWindow>=std::chrono::seconds(1)){
+            state.chatWindow=now;state.chatCount=0;
+        }
+        if(state.chatCount>=8)return;
+        ++state.chatCount;
+        const auto id=p->id;
+        const auto name=p->name;
+        const bool decision=world_.legacyChat(id,state.playerGeneration,request->text,request->command);
+        if(!currentPlayer(peer,state))return;
+        progress(peer,state,now);
+        if(request->command){
+            if(!decision)world_.message(id,"Comando desconocido.",0xffffffffu);
+            std::cout<<"[legacy] RPC 50 command dispatched.\n";
+        }else{
+            // Global test chat via RPC 93: no dependence on a remote avatar
+            // already existing in the recipient's game client.
+            if(decision){
+                const auto line=name+": "+request->text;
+                for(auto& [recipient,other]:pending_){
+                    if(!other.spawnCompleted||other.failed)continue;
+                    if(auto* target=currentPlayer(recipient,other))world_.message(target->id,line,0xffffffffu);
+                }
+            }
+            std::cout<<"[legacy] RPC 101 chat dispatched; default broadcast="<<(decision?"yes":"no")<<".\n";
+        }
+    }
+    void queueClientMessage(Peer peer,Opening& state,Clock::time_point now){
+        if(state.tx||!state.spawnCompleted||state.failed)return;
+        auto* p=currentPlayer(peer,state);if(!p)return;
+        // Every message remains in the ordinary World UI queue. Capture a
+        // cursor per legacy connection to avoid consuming native UI history.
+        if(!state.messageRemainder.empty()){
+            if(queueRpc(state,legacy::makeClientMessage(state.messageRemainder,state.remainderColor),
+                        TxPurpose::ClientMessage,now))state.messageRemainder.clear();
+            return;
+        }
+        for(const auto& msg:p->game.messages){
+            if(msg.serial<=state.lastMessageSerial)continue;
+            const auto color=msg.color.value_or(0xffffffffu);
+            const std::string_view text=msg.text;
+            if(queueRpc(state,legacy::makeClientMessage(text.substr(0,144),color),TxPurpose::ClientMessage,now)){
+                state.lastMessageSerial=msg.serial;
+                if(text.size()>144){state.messageRemainder=std::string(text.substr(144));state.remainderColor=color;}
+            }
+            return;
+        }
+    }
     void receiveOnFoot(Peer peer,Opening& state,const legacy::Frame& frame,Clock::time_point now){
         if(!spawnEnabled_||state.failed||!state.spawnCompleted)return;
         auto* p=currentPlayer(peer,state);
@@ -215,6 +292,7 @@ class LegacyHandshake final:public Protocol {
             const auto delta=static_cast<std::uint16_t>(frame.sequence-*state.lastFootSequence);
             if(!delta||delta>=0x8000u)return;
         }
+        if(!rememberLive(state,frame.sequence))return;
         const bool first=!state.lastFootSequence;
         if(p->position.x!=pos->x||p->position.y!=pos->y||p->position.z!=pos->z){
             if(!world_.setPosition(p->id,*pos,true))return;
@@ -376,7 +454,9 @@ public:
     std::vector<Datagram> pollOutgoing(Clock::time_point now)override{
         std::vector<Datagram> out;
         for(auto& [peer,state]:pending_){
-            if(!state.tx||state.failed||now>=state.deadline||now<state.tx->due)continue;
+            if(state.failed||now>=state.deadline)continue;
+            queueClientMessage(peer,state,now);
+            if(!state.tx||now<state.tx->due)continue;
             auto& tx=*state.tx;
             if(tx.attempts>=maxTransmissions){
                 const bool admitted=state.playerGeneration!=0;
@@ -392,7 +472,7 @@ public:
                 if(tx.purpose==TxPurpose::Acceptance)state.acceptedSent=true;
                 if(tx.purpose==TxPurpose::InitGame)state.initSent=true;
                 if(tx.purpose==TxPurpose::SpawnDecision&&state.spawnAuthorized)state.spawnGrantSent=true;
-                std::cout<<"[legacy] Reliable outbound frame queued for UDP send; sequence="<<tx.sequence<<".\n";
+                if(tx.purpose!=TxPurpose::ClientMessage)std::cout<<"[legacy] Reliable outbound frame queued for UDP send; sequence="<<tx.sequence<<".\n";
             }else if(tx.attempts==1){
                 std::cout<<"[legacy] Reliable outbound frame retransmitted; sequence="<<tx.sequence<<".\n";
             }
@@ -453,7 +533,7 @@ public:
         }
         if(state.tx&&state.tx->attempts>0&&datagram->acknowledges(state.tx->sequence)){
             const auto purpose=state.tx->purpose;
-            std::cout<<"[legacy] Client ACK confirmed server sequence="<<state.tx->sequence<<".\n";
+            if(purpose!=TxPurpose::ClientMessage)std::cout<<"[legacy] Client ACK confirmed server sequence="<<state.tx->sequence<<".\n";
             state.tx.reset();
             if(purpose==TxPurpose::InitGame)confirmInit(peer,state,now,true);
             if(purpose==TxPurpose::SpawnDecision)progress(peer,state,now);
@@ -495,6 +575,7 @@ public:
                     receiveClass(peer,state,frame,now);
                     receiveSpawnRequest(peer,state,frame,now);
                     receiveSpawnConfirmation(peer,state,frame,now);
+                    receiveText(peer,state,frame,now);
                 }else receiveJoin(peer,state,frame,now);
             }
             if(frame.messageType==207)receiveOnFoot(peer,state,frame,now);
@@ -509,7 +590,7 @@ public:
             std::cout<<"[legacy] Reliable transport ACK prepared; no authenticated session.\n";
         }
         // The opt-in RPC 25 path admits a transient local World player.
-        // First spawn and incoming on-foot position are opt-in; peer replication,
+        // Spawn, on-foot position and chat are opt-in; avatar replication,
         // vehicle sync and account authentication remain unsupported.
         return ack;
     }

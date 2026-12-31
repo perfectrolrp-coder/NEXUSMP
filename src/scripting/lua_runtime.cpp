@@ -138,6 +138,8 @@ class LuaRuntime final:public ScriptRuntime{
     const TimerFired* timer_=nullptr;
     std::optional<unsigned> spawnRequest_;
     bool spawnDecision_=false;
+    const PlayerEvent* legacyChat_=nullptr;
+    bool chatDecision_=false;
     // One runtime per server process in this release. All callbacks run on the server thread.
     static inline LuaRuntime* active_=nullptr;
     static void budget(lua_State* state,lua_Debug*){
@@ -438,6 +440,7 @@ class LuaRuntime final:public ScriptRuntime{
         const int kind=api.getglobal(state,a.callback_);
         if(kind!=LuaFunction){
             if(a.spawnRequest_)a.spawnDecision_=kind==LuaNil;
+            if(a.legacyChat_)a.chatDecision_=kind==LuaNil&&a.legacyChat_->type==EventType::Text;
             return 0; // Optional callback.
         }
         if(a.spawnRequest_){
@@ -449,6 +452,22 @@ class LuaRuntime final:public ScriptRuntime{
                 int valid=0;const auto value=api.tointegerx(state,-1,&valid);
                 a.spawnDecision_=valid&&value!=0;
             }else a.spawnDecision_=false;
+            return 0;
+        }
+        if(a.legacyChat_){
+            const auto& e=*a.legacyChat_;
+            api.pushinteger(state,e.playerId);
+            api.pushlstring(state,e.detail.data(),e.detail.size());
+            api.callk(state,2,1,0,nullptr);
+            const int type=api.type(state,-1);
+            // Lua callbacks with no explicit return historically act as
+            // notifications: allow text / consider a present command handled.
+            if(type==LuaNil)a.chatDecision_=true;
+            else if(type==LuaBoolean)a.chatDecision_=api.toboolean(state,-1)!=0;
+            else if(type==LuaNumberType){
+                int valid=0;auto value=api.tointegerx(state,-1,&valid);
+                a.chatDecision_=valid&&value!=0;
+            }else a.chatDecision_=false;
             return 0;
         }
         int nargs=0;
@@ -531,6 +550,12 @@ public:
         const bool ok=callback("OnPlayerRequestSpawn");
         spawnRequest_.reset();
         return ok&&spawnDecision_;
+    }
+    bool legacyChat(const PlayerEvent& e)override{
+        legacyChat_=&e;chatDecision_=false;
+        const bool ok=callback(e.type==EventType::Command?"OnPlayerCommandText":"OnPlayerText");
+        legacyChat_=nullptr;
+        return ok&&chatDecision_;
     }
     void event(const PlayerEvent& e)override{
         event_=&e;
