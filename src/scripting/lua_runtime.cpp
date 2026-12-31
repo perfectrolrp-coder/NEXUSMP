@@ -28,7 +28,7 @@ using LuaAlloc=void*(*)(void*,void*,std::size_t,std::size_t);
 
 namespace engine {
 namespace {
-constexpr int LuaOk=0, LuaFunction=6, LuaString=4, LuaBoolean=1, LuaMaskCount=8;
+constexpr int LuaOk=0, LuaNil=0, LuaFunction=6, LuaString=4, LuaNumberType=3, LuaBoolean=1, LuaMaskCount=8;
 class SharedLibrary {
 public:
     explicit SharedLibrary(const std::string& explicitPath){
@@ -136,6 +136,8 @@ class LuaRuntime final:public ScriptRuntime{
     const char* file_=nullptr;
     const PlayerEvent* event_=nullptr;
     const TimerFired* timer_=nullptr;
+    std::optional<unsigned> spawnRequest_;
+    bool spawnDecision_=false;
     // One runtime per server process in this release. All callbacks run on the server thread.
     static inline LuaRuntime* active_=nullptr;
     static void budget(lua_State* state,lua_Debug*){
@@ -433,7 +435,22 @@ class LuaRuntime final:public ScriptRuntime{
     }
     static int invoke(lua_State* state){
         auto& a=*active_;auto& api=a.api_;
-        if(api.getglobal(state,a.callback_)!=LuaFunction)return 0; // Optional callback.
+        const int kind=api.getglobal(state,a.callback_);
+        if(kind!=LuaFunction){
+            if(a.spawnRequest_)a.spawnDecision_=kind==LuaNil;
+            return 0; // Optional callback.
+        }
+        if(a.spawnRequest_){
+            api.pushinteger(state,*a.spawnRequest_);
+            api.callk(state,1,1,0,nullptr);
+            const int resultType=api.type(state,-1);
+            if(resultType==LuaBoolean)a.spawnDecision_=api.toboolean(state,-1)!=0;
+            else if(resultType==LuaNumberType){
+                int valid=0;const auto value=api.tointegerx(state,-1,&valid);
+                a.spawnDecision_=valid&&value!=0;
+            }else a.spawnDecision_=false;
+            return 0;
+        }
         int nargs=0;
         if(a.event_){
             const auto& e=*a.event_;
@@ -508,6 +525,12 @@ public:
             failed_=true;stop();throw std::runtime_error("Lua gamemode initialization failed: "+script);
         }
         std::cout<<"[script] Lua 5.4 gamemode loaded: "<<script<<'\n';
+    }
+    bool requestSpawn(unsigned playerId)override{
+        spawnRequest_=playerId;spawnDecision_=false;
+        const bool ok=callback("OnPlayerRequestSpawn");
+        spawnRequest_.reset();
+        return ok&&spawnDecision_;
     }
     void event(const PlayerEvent& e)override{
         event_=&e;

@@ -26,7 +26,7 @@ if ($LuaDll) { $pawnOnly = 'OFF' }
 Invoke-Checked 'cmake' @('-S','.','-B',$BuildDir,'-G','Visual Studio 17 2022','-A','x64',"-DCMAKE_GENERATOR_INSTANCE=$VisualStudioPath","-DNEXUS_PAWN_ONLY_TESTS=$pawnOnly",'-DNEXUS_STATIC_MSVC_RUNTIME=ON')
 Invoke-Checked 'cmake' @('--build',$BuildDir,'--config','Release')
 $bin = (Resolve-Path (Join-Path $BuildDir 'Release')).Path
-$testNames = 'windows_package_unit|entity_unit|scene_cache_unit|spatial_index_unit|snapshot_integration|spatial_integration|browser_integration|^integration$|pawn_integration|bridge_integration|bridge_ui_integration|amx_shift_integration|^entity_integration$|compat_integration|nexus_integration|reliable_integration|scene_integration|mobility_integration'
+$testNames = 'windows_package_unit|entity_unit|scene_cache_unit|spatial_index_unit|snapshot_integration|spatial_integration|browser_integration|legacy_handshake_integration|legacy_auth_integration|legacy_join_integration|legacy_init_integration|legacy_spawn_integration|^integration$|pawn_integration|bridge_integration|bridge_ui_integration|amx_shift_integration|^entity_integration$|compat_integration|nexus_integration|reliable_integration|scene_integration|mobility_integration'
 $prevLua = $env:ENGINE_TEST_LUA_LIBRARY
 try {
     if ($LuaDll) {

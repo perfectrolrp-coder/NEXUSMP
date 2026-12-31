@@ -2,6 +2,7 @@
 #include "amx.h"
 #include "engine/mysql.hpp"
 #include <map>
+#include <array>
 #include <algorithm>
 #include <bit>
 #include <cstdint>
@@ -473,7 +474,7 @@ class PawnRuntime final:public ScriptRuntime{
         if(!remaining_)std::cerr<<" (instruction budget exceeded)";
         std::cerr<<"\n[pawn] Gamemode disabled after callback failure\n";
     }
-    bool exec(int index,const char* label,std::span<const Arg> args={}){
+    bool exec(int index,const char* label,std::span<const Arg> args={},cell* returned=nullptr){
         if(!running_)return false;
         // Push in reverse Pawn calling order; reclaim all temporary string storage after call.
         const auto heap=vm_.hea,stack=vm_.stk;
@@ -494,6 +495,7 @@ class PawnRuntime final:public ScriptRuntime{
         if(status==AMX_ERR_NONE)status=amx_Exec(&vm_,&result,index);
         vm_.hea=heap;vm_.stk=stack;vm_.paramcount=originalParam;
         if(status!=AMX_ERR_NONE){disable(label,status);return false;}
+        if(returned)*returned=result;
         return true;
     }
     bool publicCall(const char* function,std::initializer_list<Arg> args={}){
@@ -538,6 +540,14 @@ public:
             stop();throw std::runtime_error("Pawn gamemode initialization failed: "+file);
         }
         std::cout<<"[script] Pawn/AMX gamemode loaded: "<<file<<'\n';
+    }
+    bool requestSpawn(unsigned playerId)override{
+        if(!running_)return false;
+        int index=0;
+        if(amx_FindPublic(&vm_,"OnPlayerRequestSpawn",&index)!=AMX_ERR_NONE)return true;
+        const std::array<Arg,1> args{static_cast<cell>(playerId)};
+        cell decision=0;
+        return exec(index,"OnPlayerRequestSpawn",args,&decision)&&decision!=0;
     }
     void event(const PlayerEvent& e)override{
         cell id=static_cast<cell>(e.playerId);

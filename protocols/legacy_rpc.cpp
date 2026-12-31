@@ -1,4 +1,5 @@
 #include "engine/legacy_rpc.hpp"
+#include "engine/entities.hpp"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -176,13 +177,33 @@ std::optional<std::uint16_t> parseClassRequest(const Frame& frame){
        !bits.le(2,index))return {};
     return static_cast<std::uint16_t>(index);
 }
+bool SpawnPoint::matches(const Gameplay& game) const{
+    return skin==game.spawnSkin&&position.x==game.spawn.x&&position.y==game.spawn.y&&
+        position.z==game.spawn.z&&angle==game.spawnAngle;
+}
+std::optional<SpawnPoint> classSpawnPoint(unsigned classId,const Gameplay& game){
+    if(classId!=0||game.spawnSkin>311||!validPosition(game.spawn)||
+       !std::isfinite(game.spawnAngle)||game.spawnAngle<0||game.spawnAngle>=360)return {};
+    return SpawnPoint{game.spawnSkin,game.spawn,game.spawnAngle};
+}
+bool parseEmptyRpc(const Frame& frame,std::uint8_t rpcId){
+    if((rpcId!=129&&rpcId!=52)||!frame.reliable()||frame.messageType!=20||
+       frame.payloadBits<16||frame.payloadBits>56||
+       frame.payload.size()!=(frame.payloadBits+7u)/8u)return false;
+    Bits bits(frame.payload,frame.payloadBits);
+    std::uint32_t type,id,count;
+    return bits.read(8,type)&&type==20&&bits.read(8,id)&&id==rpcId&&
+        bits.compressed32(count)&&count==0&&bits.remaining()==0;
+}
+RpcWire makeSpawnResponse(bool allowed){
+    // Public RPC 129 response carries one little-endian uint32 (0 or 1).
+    Output data;data.little(allowed?1:0,4);
+    return data.envelope(129);
+}
 RpcWire makeClassPreview(unsigned classId,const Gameplay& game){
     // RPC 128 response, public NetCode/class.hpp, 0.3.7 variant (no DL field).
     // Refuse classes other than the single demo class and incompatible skins.
-    const bool allowed=classId==0&&game.spawnSkin<=311&&
-        std::isfinite(game.spawn.x)&&std::isfinite(game.spawn.y)&&
-        std::isfinite(game.spawn.z)&&std::isfinite(game.spawnAngle)&&
-        game.spawnAngle>=0&&game.spawnAngle<360;
+    const bool allowed=classSpawnPoint(classId,game).has_value();
     Output data;
     data.little(allowed?1:0,1);
     data.little(255,1); // no team

@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.0.0-rc21 — autorización y primer spawn legacy
+
+- RPC 129: solicitud vacía exacta, respuesta fiable ordenada uint32 (0/1). RPC 52: confirmación vacía; una transición World y un callback OnPlayerSpawn por ingreso.
+- Clase 0 válida y snapshot de spawn inalterado; rechazo de solicitudes prematuras, duplicadas o malformadas. Callback opcional OnPlayerRequestSpawn Pawn y Lua: si ambos runtimes están activos, ambos deben aprobar.
+- legacy_spawn=true es opt-in y requiere legacy_init=true; se mantiene loopback, límite de endpoints, lease diagnóstica, sin bases ni sincronización.
+- Pruebas sintéticas nuevas de veto, replay, retransmisión, ACK explícito/inferido, clase modificada y cleanup. No se demuestra conexión gráfica.
+
 ## 1.0.0-rc20 — InitGame y previsualización de clase legacy
 
 - RPC 139 con campos de inicialización bit a bit, nombre acotado, ID World, configuración local de tick, y 212 indicadores de modelos de vehículo; no incluye assets.

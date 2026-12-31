@@ -33,6 +33,17 @@ bool World::spawn(unsigned id,bool notify){
     if(notify)emit({EventType::Spawn,id,p->name,p->position,{}});
     return true;
 }
+bool World::approveLegacySpawn(unsigned id,std::uint64_t generation){
+    auto* p=getById(id);
+    if(!p||p->generation!=generation||!p->token.empty())return false;
+    return !spawnRequestListener_||spawnRequestListener_(id);
+}
+bool World::completeLegacySpawn(unsigned id,std::uint64_t generation){
+    auto* p=getById(id);
+    if(!p||p->generation!=generation||!p->token.empty()||!spawn(id,false))return false;
+    emit({EventType::Spawn,id,p->name,p->position,{}});
+    return true;
+}
 int weaponSlot(unsigned w){
     if(w<=1)return 0;
     if(w<=9)return 1;

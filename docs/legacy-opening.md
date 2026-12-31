@@ -146,3 +146,44 @@ denegación de clase, vencimiento y callback Pawn/Lua (Lua requiere biblioteca).
 No equivale a una prueba del cliente gráfico real. Siguiente etapa:
 autorización de spawn, callback de spawn y sincronización mínima, tras validar
 la interoperabilidad real de InitGame/clase.
+
+
+## RC21: autorización y confirmación del primer spawn
+
+Usa la interfaz pública de [PlayerRequestSpawn / PlayerRequestSpawnResponse RPC 129](https://github.com/openmultiplayer/open.mp/blob/master/Shared/NetCode/class.hpp)
+y [PlayerSpawn RPC 52](https://github.com/openmultiplayer/open.mp/blob/master/Shared/NetCode/core.hpp).
+El formato se implementa de forma independiente: el request 129 y la
+confirmación 52 son RPC fiables con payload vacío exacto. La decisión 129
+contiene un uint32 little-endian: 0 deniega, 1 autoriza.
+
+- Opción `legacy_spawn=true` (por defecto false), depende de `legacy_init=true`.
+  La configuración Pawn portátil de laboratorio la activa. Sigue limitada a
+  127.0.0.1, sin MySQL ni almacenamiento persistente.
+- Una selección de clase 0 debe haber sido enviada y coincidir con los datos
+  World de spawn. Una solicitud prematura no puede autorizar el spawn.
+  Una clase en cola o un frame todavía no enviado no se da por recibido.
+- Se ejecuta `OnPlayerRequestSpawn(playerid)` si existe. Pawn: entero distinto
+  de cero permite, cero deniega. Lua: booleano true o entero distinto de cero
+  permite; false, nil u otro tipo deniega. Callback ausente permite; callback
+  con error o runtime desactivado deniega. En dual scripting ambas decisiones
+  deben permitir. Para Pawn, si el include existente no declara el callback,
+  el script de prueba puede declararlo con `forward OnPlayerRequestSpawn(playerid);`.
+  No se modifica ningún archivo Pawn ni include existente.
+- Si el script altera skin/posición/ángulo de spawn al autorizar, se deniega
+  hasta seleccionar la nueva clase; si cambia tras autorizar, se descarta la
+  sesión provisional en vez de materializar una posición distinta.
+- RPC 52 solo aplica tras un permiso 129 ya enviado. Restablece el estado del
+  jugador con la rutina World y ejecuta OnPlayerSpawn una vez. Se conserva
+  la generación del jugador y el aislamiento del token nativo.
+- La cola de un envío y el ledger de hasta 64 secuencias impiden aplicar
+  nuevamente RPC fiables; un ACK perdido se puede inferir por progreso de
+  aplicación solo tras enviar el frame previo. No se deduce conexión real.
+- La vida de la sesión todavía es de 10 segundos sin progreso. Se mantiene
+  la limpieza al perder entregas. No hay respawn, datos de posición desde
+  el cliente, replicación de entidades, cámara, diálogos, chat ni gameplay
+  legacy. La siguiente etapa debe contrastar el cliente real y añadir
+  sincronización mínima acotada mediante protocolos públicos.
+
+Prueba: `tests/legacy_spawn_integration.py` en Linux y en la matriz Windows
+Pawn-only. Emplea peers sintéticos y fixtures temporales originales. Ningún
+archivo de gamemode privado es necesario.

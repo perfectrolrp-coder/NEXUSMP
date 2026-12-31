@@ -24,7 +24,18 @@ using VehicleModelFlags=std::array<std::uint8_t,212>;
 RpcWire makePlayerInit(unsigned playerId,std::string_view hostname,unsigned tickRate,
     const VehicleModelFlags& models);
 std::optional<std::uint16_t> parseClassRequest(const Frame& frame);
-// A single experimental class derived from the existing World/Script spawn
-// state. No spawn authorization, weapons or synchronization in this stage.
+// Snapshot of the one supported class; an authorization cannot outlive a
+// changed spawn configuration. No weapons are granted by this adapter.
+struct SpawnPoint {
+    unsigned skin;
+    Position position;
+    float angle;
+    bool matches(const Gameplay& game) const;
+};
+std::optional<SpawnPoint> classSpawnPoint(unsigned classId,const Gameplay& game);
+// RPC 129 request / RPC 52 confirmation require an exactly empty payload.
+bool parseEmptyRpc(const Frame& frame,std::uint8_t rpcId);
+RpcWire makeSpawnResponse(bool allowed);
+// A single experimental class derived from the existing World/Script spawn state.
 RpcWire makeClassPreview(unsigned classId,const Gameplay& game);
 }

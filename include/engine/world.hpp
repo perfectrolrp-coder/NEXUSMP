@@ -31,6 +31,10 @@ public:
     explicit World(unsigned capacity,unsigned streamDistance=300):capacity_(capacity),streamDistance_(streamDistance),playersById_(capacity,nullptr){}
     using Listener=std::function<void(const PlayerEvent&)>;
     void setListener(Listener listener){listener_=std::move(listener);}
+    using SpawnRequestListener=std::function<bool(unsigned)>;
+    void setSpawnRequestListener(SpawnRequestListener listener){spawnRequestListener_=std::move(listener);}
+    bool approveLegacySpawn(unsigned id,std::uint64_t generation);
+    bool completeLegacySpawn(unsigned id,std::uint64_t generation);
     Player* get(Peer peer);
     Player* getById(unsigned id);
     const Player* getById(unsigned id) const;
@@ -129,5 +133,6 @@ private:
     // before erasing its owning node. World is noncopyable via Storage.
     std::vector<Player*> playersById_;
     Listener listener_;
+    SpawnRequestListener spawnRequestListener_;
 };
 }
