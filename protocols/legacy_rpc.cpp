@@ -189,12 +189,18 @@ std::optional<SpawnPoint> classSpawnPoint(unsigned classId,const Gameplay& game)
 }
 bool parseEmptyRpc(const Frame& frame,std::uint8_t rpcId){
     if((rpcId!=129&&rpcId!=52)||!frame.reliable()||frame.messageType!=20||
-       frame.payloadBits<16||frame.payloadBits>56||
+       (frame.payloadBits!=24&&frame.payloadBits!=32)||
        frame.payload.size()!=(frame.payloadBits+7u)/8u)return false;
     Bits bits(frame.payload,frame.payloadBits);
     std::uint32_t type,id,count;
-    return bits.read(8,type)&&type==20&&bits.read(8,id)&&id==rpcId&&
-        bits.compressed32(count)&&count==0&&bits.remaining()==0;
+    if(!bits.read(8,type)||type!=20||!bits.read(8,id)||id!=rpcId||
+       !bits.compressed32(count)||count!=0)return false;
+    // A zero-length legacy RPC may end in a second compressed zero. This
+    // is an envelope marker, not an eight-bit application payload. Allow
+    // precisely the two empty encodings; never ignore arbitrary trailers.
+    if(bits.remaining()==0)return true;
+    std::uint32_t marker;
+    return bits.remaining()==8&&bits.compressed32(marker)&&marker==0&&bits.remaining()==0;
 }
 RpcWire makeSpawnResponse(bool allowed){
     // Public RPC 129 response carries one little-endian uint32 (0 or 1).

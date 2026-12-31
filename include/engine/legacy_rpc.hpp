@@ -34,7 +34,7 @@ struct SpawnPoint {
     bool matches(const Gameplay& game) const;
 };
 std::optional<SpawnPoint> classSpawnPoint(unsigned classId,const Gameplay& game);
-// RPC 129 request / RPC 52 confirmation require an exactly empty payload.
+// RPC 129/52: empty application payload, with optional legacy zero marker.
 bool parseEmptyRpc(const Frame& frame,std::uint8_t rpcId);
 RpcWire makeSpawnResponse(bool allowed);
 // A single experimental class derived from the existing World/Script spawn state.

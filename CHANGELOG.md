@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.0.0-rc23 — RPC vacíos de spawn legacy
+
+- RC22: prueba real SA-MP 0.3.7-R2 confirmó ingreso, InitGame y selección de clase RPC 128 en 32 bits de índice; RPC 129 llegó en tramas de 32 bits y no fue aceptado.
+- RPC 129 y 52: admitir la segunda longitud comprimida cero de RakNet cuando la carga de aplicación está vacía. Se conservan las formas exactas de 24 y 32 bits; rechazar cargas no vacías, marcadores erróneos y datos sobrantes.
+- Se conserva autorización, veto Pawn/Lua, deduplicación y caducidad provisional. Trazas acotadas para rechazos de RPC vacíos.
+- Pruebas automatizadas incluyen forma de 32 bits, rechazo de valores no cero, longitud sobrante y repetición; el spawn gráfico debe ser comprobado en un cliente real.
+
 ## 1.0.0-rc22 — compatibilidad de la petición de clase SA-MP
 
 - RPC 128: acepta el índice completo de 32 bits del cliente SA-MP y el formato de 16 bits de pares compatibles. Los índices fuera de rango no se truncan a clase 0.

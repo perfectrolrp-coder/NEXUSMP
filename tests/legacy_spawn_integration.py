@@ -13,7 +13,7 @@ from legacy_join_integration import count, emit
 from legacy_init_integration import enter, preview, class_req, response, stop
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-HOST = "NEXUS RC21 spawn"
+HOST = "NEXUS RC23 spawn"
 VALID = (1, 15, (150.0, 250.0, 20.0), 90.0)
 DENIED = (0, 0, (0.0, 0.0, 0.0), 0.0)
 COMMON = (f"hostname={HOST}\nlegacy_handshake=true\nlegacy_auth=true\n"
@@ -83,6 +83,13 @@ def decision(wire, sequence, order, allowed):
     r = response(wire, sequence, order, 129)
     assert r.le(4) == int(allowed) and r.remaining() == 0
 
+def legacy_empty(s, port, seq, rpcid, marker=0xf0, suffix=b""):
+    # SA-MP-compatible 32-bit wire form: header (20, RPC id), compressed
+    # zero bit count, and the extra compressed zero marker (0xf0).
+    # Test independently from the generic compact32() fixture.
+    send(s,frame(seq,bytes((20,rpcid,0xf0,marker))+suffix),port)
+    assert s.recv(1232)==ack(seq)
+
 def quit_peer(s, port, seq):
     send(s, frame(seq, b"\x20"), port)
     assert s.recv(1232) == ack(seq)
@@ -102,22 +109,24 @@ def with_pawn(cfg, demo):
         with open_socket(port) as a, open_socket(port) as b:
             enter(a,port,b"AllowedA",0,HOST);send(a,ack(2),port)
             # A valid but premature confirmation is never reused after authorization.
-            emit(a,port,4,b"",id=52);quiet(a)
+            legacy_empty(a,port,4,52);quiet(a)
             # Empty request without selected class must be explicitly denied.
             emit(a,port,5,b"",id=129);decision(a.recv(1232),3,1,False);send(a,ack(3),port)
             class_req(a,port,6,8);preview(a.recv(1232),4,2,DENIED);send(a,ack(4),port)
             emit(a,port,7,b"",id=129);decision(a.recv(1232),5,3,False);send(a,ack(5),port)
             class_req(a,port,8,0,width=4);preview(a.recv(1232),6,4,VALID)
             # The next valid request proves receipt of a sent preview without an ACK.
-            emit(a,port,9,b"",id=129)
+            legacy_empty(a,port,9,129)
             grant=a.recv(1232);decision(grant,7,5,True)
             # Duplicate request must not dispatch a second callback; exact retry.
-            emit(a,port,9,b"",id=129);assert a.recv(1232)==grant
+            legacy_empty(a,port,9,129);assert a.recv(1232)==grant
             send(a,ack(7),port)
-            emit(a,port,4,b"",id=52);quiet(a)  # replay pre-authorization
-            emit(a,port,10,b"\0",id=52);quiet(a) # malformed nonempty RPC
-            emit(a,port,11,b"",id=52);quiet(a)
-            emit(a,port,11,b"",id=52);quiet(a)
+            legacy_empty(a,port,4,52);quiet(a)  # replay pre-authorization
+            emit(a,port,10,b"\0",id=52);quiet(a) # malformed nonempty RPC (also 32 bits)
+            legacy_empty(a,port,10,52,marker=0xf1);quiet(a) # nonzero marker rejected
+            legacy_empty(a,port,10,52,suffix=b"\0");quiet(a) # extra data rejected
+            legacy_empty(a,port,11,52);quiet(a)
+            legacy_empty(a,port,11,52);quiet(a)
             emit(a,port,12,b"",id=52);quiet(a) # fresh sequence does not respawn
             class_req(a,port,13,0);quiet(a)
             count(port,1)
@@ -127,7 +136,10 @@ def with_pawn(cfg, demo):
             enter(b,port,b"DeniedB",0,HOST);send(b,ack(2),port)
             class_req(b,port,4,0);preview(b.recv(1232),3,1,VALID);send(b,ack(3),port)
             emit(b,port,5,b"\0",id=129);quiet(b)
-            emit(b,port,6,b"",id=129);decision(b.recv(1232),4,2,False);send(b,ack(4),port)
+            legacy_empty(b,port,5,129,marker=0);quiet(b)
+            legacy_empty(b,port,5,129,marker=0xf1);quiet(b)
+            legacy_empty(b,port,5,129,suffix=b"\0");quiet(b)
+            legacy_empty(b,port,6,129);decision(b.recv(1232),4,2,False);send(b,ack(4),port)
             emit(b,port,7,b"",id=52);quiet(b);quit_peer(b,port,8);count(port,0)
 
         with open_socket(port) as c:
@@ -153,7 +165,9 @@ def with_pawn(cfg, demo):
     assert logs.count("RPC 52 initial World spawn completed")==2,logs
     assert "Class preview progress inferred from spawn request" in logs,logs
     assert "Spawn decision progress inferred from RPC 52" in logs,logs
-    print("PASS legacy Spawn: bits, class/gate, malformed/early/replayed RPC, retry/ACK, Pawn veto, stale class, generation and timeout")
+    assert "Post-join RPC 129; frame bits=32" in logs and "Post-join RPC 52; frame bits=32" in logs,logs
+    assert "RPC 129 rejected: invalid empty RPC envelope" in logs and "RPC 52 rejected: invalid empty RPC envelope" in logs,logs
+    print("PASS legacy Spawn: 24/32-bit empty RPC, nonzero/trailing rejection, class/gate, early/replayed RPC, retry/ACK, Pawn veto, stale class, generation and timeout")
 
 def with_lua(cfg, lua, demo=None):
     port=free_port()

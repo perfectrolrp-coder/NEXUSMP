@@ -195,3 +195,9 @@ La prueba aportada por el usuario con RC21 en SA-MP 0.3.7-R2 confirmó RPC 25 e 
 Referencias de interfaz: [eventos SA-MP](https://github.com/eweest/lua-samp/blob/main/moonloader/lib/samp/events.lua) y [NetCode class.hpp de open.mp](https://github.com/openmultiplayer/open.mp/blob/master/Shared/NetCode/class.hpp). No se copió código de estas referencias.
 
 Se registran hasta 16 RPC posteriores a Join por sesión, únicamente sus metadatos (ID, cantidad de bits total y fiabilidad). Una caducidad registra su fase. No cambia la sesión provisional de 10 segundos ni se acepta sincronización de movimiento.
+
+## RC23: forma vacía de RPC 129/52
+
+La consola aportada de RC22 en SA-MP 0.3.7-R2 confirmó RPC 128 (60 bits de trama, índice 0) y posteriormente RPC 129 de 32 bits (reliability 8), sin decisión ni spawn. La implementación de referencia [RakNet, RakPeer.cpp](https://github.com/openmultiplayer/RakNet/blob/master/Source/RakPeer.cpp) muestra que los envíos RPC sin carga pueden incluir una segunda longitud comprimida de cero. La implementación propia del adaptador acepta exactamente las dos formas: 24 bits (cabecera + longitud cero) y 32 bits (longitud cero + marcador cero); no interpreta datos sobrantes como una solicitud válida.
+
+La autorización y confirmación conservan clase, World generation, secuencia fiable, veto Pawn/Lua e idempotencia. El diagnóstico registra rechazos de RPC 129/52 sin copiar cargas útiles. No cambia la caducidad provisional ni se incorpora sincronización de movimiento.

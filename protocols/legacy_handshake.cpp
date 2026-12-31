@@ -461,8 +461,12 @@ public:
                         std::cout<<"[legacy] Post-join RPC "<<byte(frame.payload[1])
                                  <<"; frame bits="<<frame.payloadBits
                                  <<", reliability="<<unsigned(frame.reliability)<<".\n";
-                        if(byte(frame.payload[1])==128&&!legacy::parseClassRequest(frame))
+                        const auto id=byte(frame.payload[1]);
+                        if(id==128&&!legacy::parseClassRequest(frame))
                             std::cout<<"[legacy] RPC 128 rejected: invalid length, envelope or reliability.\n";
+                        if((id==129||id==52)&&!legacy::parseEmptyRpc(frame,static_cast<std::uint8_t>(id)))
+                            std::cout<<"[legacy] RPC "<<id
+                                     <<" rejected: invalid empty RPC envelope or reliability.\n";
                     }
                     receiveClass(peer,state,frame,now);
                     receiveSpawnRequest(peer,state,frame,now);
