@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.0.0-rc24 — spawn fijo y actividad a pie experimental
+
+- RC23 confirmó el spawn gráfico en SA-MP 0.3.7-R2; la sesión caducaba tras el spawn por falta de actividad reconocida.
+- Spawn por defecto y demos Pawn/Lua: (1263.2261, -1563.6696, 13.6910), skin 188, ángulo 90 conservado en las demos. Los gamemodes pueden sobrescribir el valor.
+- Tras el spawn autorizado, recibir posición del paquete 207 de longitud exacta y validar valores finitos/acotados y secuencia nueva. Actualizar World y OnPlayerPosition si cambia la posición. Actualización válida incluso en reposo renueva la sesión con timeout_seconds.
+- No confiar en vida, armadura, armas ni otros estados del cliente. No hay replicación a otros jugadores, vehículos, combate legacy ni autenticación de cuentas. Solo loopback.
+
 ## 1.0.0-rc23 — RPC vacíos de spawn legacy
 
 - RC22: prueba real SA-MP 0.3.7-R2 confirmó ingreso, InitGame y selección de clase RPC 128 en 32 bits de índice; RPC 129 llegó en tramas de 32 bits y no fue aceptado.

@@ -1,4 +1,4 @@
-# Inicio rápido — NEXUS-MP RC23
+# Inicio rápido — NEXUS-MP RC24
 
 Este paquete es una versión candidata de **desarrollo local**. No es un
 reemplazo estable de samp-server/omp-server. La conexión desde clientes
@@ -51,7 +51,7 @@ compatibles; si no ejecutan, compilar con Make o CMake según README.
   
 ## Windows x64
 
-RC15 incluyó Nexus.exe x64 compilado de forma cruzada y probado en Windows Server 2022. RC23 incorpora cambios del motor: consulta el informe de pruebas de esta entrega. Para recompilar, preparar Visual Studio 2022 con
+RC15 incluyó Nexus.exe x64 compilado de forma cruzada y probado en Windows Server 2022. RC24 incorpora cambios del motor: consulta el informe de pruebas de esta entrega. Para recompilar, preparar Visual Studio 2022 con
 herramientas C/C++, CMake y Python 3. Abrir PowerShell desde la raíz y ejecutar:
 
     .\tools\build-windows.ps1
@@ -97,13 +97,13 @@ para ver entidades nuevas, retiradas y modificadas. El cliente de diagnóstico
 no renderiza modelos ni conecta con clientes de juego.
 
 
-## Prueba RC23 con SA-MP 0.3.7-R2
+## Prueba RC24 con SA-MP 0.3.7-R2
 
-Cierra la instancia anterior, extrae RC23 en una carpeta nueva y ejecuta
+Cierra la instancia anterior, extrae RC24 en una carpeta nueva y ejecuta
 `start-windows.bat`. Conecta a 127.0.0.1:7777 desde el cliente instalado.
 En la consola busca las líneas [legacy]: cookie issued, cookie verified
 y post-open datagram observed. Después busca Transport decoded, Client connection request identified y Reliable transport ACK prepared. Busca también Compatibility challenge queued, Client ACK confirmed server sequence=0, Compatibility proof verified y Client reported transport arrival. Si el cliente sigue reintentando, esas líneas
 identifican hasta qué etapa llegó la negociación. No publiques capturas
-de credenciales ni datagramas brutos. Si aparece RPC 25 validated; World player created, el motor admitió el ingreso de aplicación experimental y despachó Connect a los scripts activos. Con legacy_init=true también busca RPC 139 InitGame queued, RPC 139 InitGame transport ACK confirmed (o progress inferred from class request) y RPC 128 class preview queued. Con legacy_spawn=true, busca RPC 129 spawn decision queued: allowed y RPC 52 initial World spawn completed. Estos registros indican autorización y confirmación del primer spawn en el World del motor, no que haya renderizado el cliente ni que exista sincronización. La sesión diagnóstica caduca tras 10 segundos sin progreso o si agota las retransmisiones. Mantén bind=127.0.0.1 y no uses bases de datos o gamemodes de producción.
+de credenciales ni datagramas brutos. Si aparece RPC 25 validated; World player created, el motor admitió el ingreso de aplicación experimental y despachó Connect a los scripts activos. Con legacy_init=true también busca RPC 139 InitGame queued, RPC 139 InitGame transport ACK confirmed (o progress inferred from class request) y RPC 128 class preview queued. Con legacy_spawn=true, busca RPC 129 spawn decision queued: allowed y RPC 52 initial World spawn completed. Estos registros indican autorización y confirmación del primer spawn en el World del motor. RC23 fue confirmado gráficamente por el usuario. En RC24 el spawn de prueba y el valor por defecto son (1263.2261, -1563.6696, 13.6910), skin 188, ángulo 90. Los gamemodes propios pueden definir otro spawn.
 
-RC23 registra hasta 16 RPC de aplicación tras el ingreso (ID, bits y fiabilidad), sin datos de carga útil. Si no aparece la clase, recopila la consola hasta que caduque la sesión provisional. La prueba de RC22 confirmó selección real (RPC 128) y recibió RPC 129 de 32 bits. RC23 admite los RPC vacíos de 24/32 bits; aún requiere prueba gráfica. La sesión sigue siendo experimental y puede caducar 10 segundos después del spawn si no hay progreso soportado.
+Antes del spawn el plazo de progreso es de 10 segundos. Después se usa timeout_seconds (30 segundos en pawn-portable.cfg). Busca "Active on-foot session: packet 207 accepted": indica que la posición entrante actualiza el World; las tramas válidas y nuevas mantienen la conexión incluso sin desplazamiento. No hay sincronización saliente entre jugadores ni en vehículos. Mantén bind=127.0.0.1; no uses gamemodes ni bases de producción. Prueba caminar al menos 45 segundos y comparte el resultado de la consola.

@@ -29,7 +29,7 @@ public OnPlayerConnect(playerid)
     GetPlayerName(playerid, name, sizeof(name));
     EngineLog("Jugador conectado:");
     EngineLog(name);
-    EngineSetSpawn(playerid, 15, 150.0, 250.0, 20.0, 90.0);
+    EngineSetSpawn(playerid, 188, 1263.2261, -1563.6696, 13.6910, 90.0);
     SpawnPlayer(playerid);
     GivePlayerMoney(playerid, 100);
     SetPlayerArmour(playerid, 25.0);

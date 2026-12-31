@@ -24,7 +24,7 @@ public:
             str32(out,c_.hostname);str32(out,c_.gamemode);str32(out,c_.language);
         }else if(op=='r'){
             u16(out,9);
-            str8(out,"engine_version");str8(out,"1.0.0-rc23");
+            str8(out,"engine_version");str8(out,"1.0.0-rc24");
             str8(out,"protocol");str8(out,"native-v1");
             str8(out,"legacy_gameplay");str8(out,"unsupported");
             str8(out,"legacy_handshake");str8(out,c_.legacyHandshake?"experimental":"disabled");

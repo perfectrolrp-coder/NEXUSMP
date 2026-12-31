@@ -72,6 +72,7 @@ class LegacyHandshake final:public Protocol {
         unsigned diagnosticFrames=0;
         std::optional<legacy::SpawnPoint> selectedClass;
         bool spawnAuthorized=false,spawnGrantSent=false,spawnCompleted=false;
+        std::optional<std::uint16_t> lastFootSequence;
     };
     std::unordered_map<Peer,Opening,PeerHash> pending_;
     std::mt19937 random_{std::random_device{}()};
@@ -79,6 +80,7 @@ class LegacyHandshake final:public Protocol {
     const bool authEnabled_,joinEnabled_,initEnabled_,spawnEnabled_;
     const std::string hostname_;
     const unsigned tickRate_;
+    const std::chrono::seconds activeLifetime_;
     World& world_;
     void dropPlayer(Peer peer,const Opening& state,const char* reason){
         if(!state.playerGeneration)return;
@@ -93,7 +95,7 @@ class LegacyHandshake final:public Protocol {
     void progress(Peer peer,Opening& state,Clock::time_point now){
         if(auto* p=currentPlayer(peer,state)){
             p->seen=now;
-            state.deadline=now+lifetime;
+            state.deadline=now+(state.spawnCompleted?activeLifetime_:lifetime);
         }
     }
     void failLocal(Peer peer,Opening& state,const char* reason){
@@ -199,7 +201,27 @@ class LegacyHandshake final:public Protocol {
             failLocal(peer,state,"timeout");return;
         }
         progress(peer,state,now);
-        std::cout<<"[legacy] RPC 52 initial World spawn completed; OnPlayerSpawn dispatched. No gameplay synchronization.\n";
+        std::cout<<"[legacy] RPC 52 initial World spawn completed; OnPlayerSpawn dispatched. Awaiting valid on-foot updates.\n";
+    }
+    void receiveOnFoot(Peer peer,Opening& state,const legacy::Frame& frame,Clock::time_point now){
+        if(!spawnEnabled_||state.failed||!state.spawnCompleted)return;
+        auto* p=currentPlayer(peer,state);
+        if(!p||!p->game.alive||!p->game.controllable||p->vehicleId)return;
+        auto pos=legacy::parseOnFootPosition(frame);
+        if(!pos)return;
+        // Modular freshness check also accepts the 65535 -> 0 wrap.
+        // A duplicate or older frame cannot move the player or extend the lease.
+        if(state.lastFootSequence){
+            const auto delta=static_cast<std::uint16_t>(frame.sequence-*state.lastFootSequence);
+            if(!delta||delta>=0x8000u)return;
+        }
+        const bool first=!state.lastFootSequence;
+        if(p->position.x!=pos->x||p->position.y!=pos->y||p->position.z!=pos->z){
+            if(!world_.setPosition(p->id,*pos,true))return;
+        }
+        state.lastFootSequence=frame.sequence;
+        progress(peer,state,now);
+        if(first)std::cout<<"[legacy] Active on-foot session: packet 207 accepted; World position updates enabled. No peer replication.\n";
     }
     void tryJoin(Peer peer,Opening& state,Clock::time_point now){
         if(!state.joinRequest||!state.arrivalSeen||state.playerGeneration||state.failed)return;
@@ -327,14 +349,16 @@ class LegacyHandshake final:public Protocol {
         }
     }
 public:
-    explicit LegacyHandshake(const Config& config,World& world):portMask_((config.port&255)^0xcc),authEnabled_(config.legacyAuth),joinEnabled_(config.legacyJoin),initEnabled_(config.legacyInit),spawnEnabled_(config.legacySpawn),hostname_(config.hostname),tickRate_(config.tickRate),world_(world){}
+    explicit LegacyHandshake(const Config& config,World& world):portMask_((config.port&255)^0xcc),authEnabled_(config.legacyAuth),joinEnabled_(config.legacyJoin),initEnabled_(config.legacyInit),spawnEnabled_(config.legacySpawn),hostname_(config.hostname),tickRate_(config.tickRate),activeLifetime_(config.timeoutSeconds),world_(world){}
     const char* name()const override{return "legacy-udp-proof-experimental";}
     bool accepts(std::string_view input)const override{return input.size()>=2;}
     void tick(Clock::time_point now)override{
         std::erase_if(pending_,[&](const auto& entry){
             const auto& state=entry.second;
             if(now>=state.deadline){
-                if(state.playerGeneration){
+                if(state.playerGeneration&&state.spawnCompleted){
+                    std::cout<<"[legacy] Spawned session expired: no valid on-foot activity.\n";
+                }else if(state.playerGeneration){
                     std::cout<<"[legacy] Provisional session expired; phase="
                              <<(state.spawnCompleted?"spawn-completed":state.spawnAuthorized?"spawn-authorized":
                                state.selectedClass?"class-selected":state.initConfirmed?"awaiting-class":
@@ -473,6 +497,7 @@ public:
                     receiveSpawnConfirmation(peer,state,frame,now);
                 }else receiveJoin(peer,state,frame,now);
             }
+            if(frame.messageType==207)receiveOnFoot(peer,state,frame,now);
             if(frame.messageType==disconnect&&frame.reliable()&&frame.payloadBits==8&&state.playerGeneration){
                 dropPlayer(peer,state,"quit");state.playerGeneration=0;
                 state.failed=true;state.tx.reset();state.joinRequest.reset();state.deferredClass.reset();
@@ -484,8 +509,8 @@ public:
             std::cout<<"[legacy] Reliable transport ACK prepared; no authenticated session.\n";
         }
         // The opt-in RPC 25 path admits a transient local World player.
-        // RC21 optionally completes the first World spawn; replication,
-        // movement and account authentication remain unsupported.
+        // First spawn and incoming on-foot position are opt-in; peer replication,
+        // vehicle sync and account authentication remain unsupported.
         return ack;
     }
 };

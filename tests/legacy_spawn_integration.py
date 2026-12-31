@@ -1,25 +1,26 @@
 """RPC 129/52 integration with independent bits and synthetic loopback peers."""
 import os
 import pathlib
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 
-from legacy_handshake_integration import free_port, open_socket, query, quiet, send, start
+from legacy_handshake_integration import free_port, open_socket, query, quiet, send, start, raw, append_frame
 from legacy_auth_integration import ack, frame
 from legacy_join_integration import count, emit
 from legacy_init_integration import enter, preview, class_req, response, stop
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-HOST = "NEXUS RC23 spawn"
+HOST = "NEXUS RC24 spawn"
 VALID = (1, 15, (150.0, 250.0, 20.0), 90.0)
 DENIED = (0, 0, (0.0, 0.0, 0.0), 0.0)
 COMMON = (f"hostname={HOST}\nlegacy_handshake=true\nlegacy_auth=true\n"
-          "legacy_join=true\nlegacy_init=true\nlegacy_spawn=true\n")
+          "legacy_join=true\nlegacy_init=true\nlegacy_spawn=true\ntimeout_seconds=10\n")
 
-# Only temporary, purpose-built fixtures; the repository .pwn/.inc files are unchanged.
+# Purpose-built fixtures verify that explicit gamemode spawns still override defaults.
 PAWN = r"""
 #include <engine>
 #include <float>
@@ -51,6 +52,14 @@ public OnPlayerSpawn(playerid){
     if(x==150.0 && y==250.0 && z==20.0 && GetPlayerSkin(playerid)==15)
         EngineLog("PAWN_SPAWN_VALID");
     else EngineLog("PAWN_SPAWN_BAD");
+    return 1;
+}
+public OnPlayerPosition(playerid, Float:x, Float:y, Float:z){
+    new Float:px, Float:py, Float:pz;
+    GetPlayerPos(playerid, px, py, pz);
+    if(x==px && y==py && z==pz && y==250.0 && z==20.0 && (x==151.0 || x==152.0))
+        EngineLog("PAWN_FOOT_VALID");
+    else EngineLog("PAWN_FOOT_BAD");
     return 1;
 }
 """
@@ -155,7 +164,7 @@ def with_pawn(cfg, demo):
             emit(d,port,5,b"",id=129);decision(d.recv(1232),4,2,True)
             # RPC 52 can imply the grant was received, only after it was sent.
             emit(d,port,6,b"",id=52);quiet(d)
-            # An initial World spawn is not ongoing gameplay. Lease still expires.
+            # A spawned player without valid activity still expires.
             time.sleep(10.3);count(port,0)
         assert query("127.0.0.1",port,"r")["legacy_spawn"]=="experimental-rpc129-52"
     finally:
@@ -168,6 +177,45 @@ def with_pawn(cfg, demo):
     assert "Post-join RPC 129; frame bits=32" in logs and "Post-join RPC 52; frame bits=32" in logs,logs
     assert "RPC 129 rejected: invalid empty RPC envelope" in logs and "RPC 52 rejected: invalid empty RPC envelope" in logs,logs
     print("PASS legacy Spawn: 24/32-bit empty RPC, nonzero/trailing rejection, class/gate, early/replayed RPC, retry/ACK, Pawn veto, stale class, generation and timeout")
+
+def foot(s,port,seq,x=151.0,*,bad=None):
+    # Independent raw incoming packet 207, public on-foot data layout.
+    data=struct.pack("<B3H3f4f4B6f3H",207,0,0,0,x,250,20,
+                     1,0,0,0,100,0,0,0,0,0,0,0,0,0,65535,0,0)
+    assert len(data)==69
+    if bad=="short": data=data[:-1]
+    if bad=="extra": data+=b"\x00"
+    if bad=="quat": data=data[:19]+struct.pack("<f",float("nan"))+data[23:]
+    send(s,raw(append_frame("0",seq,data,reliability=7,channel=0,order=seq)),port)
+
+def with_foot(cfg,demo):
+    p,reader,output,port=server(cfg,f"pawn_script={demo}\n")
+    try:
+        with open_socket(port) as a:
+            enter(a,port,b"FootActive",0,HOST);send(a,ack(2),port)
+            foot(a,port,65535,999) # before spawn, must be ignored
+            class_req(a,port,4,0);preview(a.recv(1232),3,1,VALID);send(a,ack(3),port)
+            emit(a,port,5,b"",id=129);decision(a.recv(1232),4,2,True);send(a,ack(4),port)
+            legacy_empty(a,port,6,52)
+            foot(a,port,65535,151);quiet(a)
+            time.sleep(5.2)
+            foot(a,port,0,152);quiet(a) # wraparound accepted
+            foot(a,port,1,152);quiet(a) # idle, no duplicate position callback
+            foot(a,port,0,999);quiet(a) # stale
+            foot(a,port,1,999);quiet(a) # duplicate
+            foot(a,port,2,float("nan"));quiet(a)
+            foot(a,port,2,999,bad="quat");quiet(a)
+            foot(a,port,2,999,bad="short");quiet(a)
+            foot(a,port,2,999,bad="extra");quiet(a)
+            time.sleep(3.8);count(port,1) # >10 s after initial spawn
+            foot(a,port,1,999);quiet(a) # replay can't extend lifetime
+            foot(a,port,2,float("inf"));quiet(a)
+            time.sleep(4.5);count(port,0) # expire from last valid packet
+    finally:
+        logs=stop(p,reader,output)
+    assert logs.count("PAWN_FOOT_VALID")==2 and "PAWN_FOOT_BAD" not in logs,logs
+    assert logs.count("Active on-foot session: packet 207 accepted")==1,logs
+    print("PASS legacy on-foot: spawn gate, exact layout, World/Pawn position, idle liveness, wrap, malformed/replayed rejection, inactivity expiry")
 
 def with_lua(cfg, lua, demo=None):
     port=free_port()
@@ -215,6 +263,7 @@ def run():
                         "-i"+str(ROOT/"third_party/pawn/include"),"-p"+str(ROOT/"sdk/pawn/include/engine_prefix.inc"),
                         "-d1","-O2","-o"+str(demo)],capture_output=True,check=True,timeout=20)
         with_pawn(cfg,demo)
+        with_foot(cfg,demo)
         cfg.write_text("legacy_spawn=true\n")
         result=subprocess.run([sys.argv[1],"--check-config","--config",str(cfg)],capture_output=True,text=True,timeout=5)
         assert result.returncode and "legacy_spawn requires legacy_init=true" in result.stdout+result.stderr

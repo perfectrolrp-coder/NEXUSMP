@@ -37,6 +37,9 @@ std::optional<SpawnPoint> classSpawnPoint(unsigned classId,const Gameplay& game)
 // RPC 129/52: empty application payload, with optional legacy zero marker.
 bool parseEmptyRpc(const Frame& frame,std::uint8_t rpcId);
 RpcWire makeSpawnResponse(bool allowed);
+// Client-to-server packet 207: exact uncompressed on-foot layout. Only
+// position is returned; health, armour, weapons and actions are not trusted.
+std::optional<Position> parseOnFootPosition(const Frame& frame);
 // A single experimental class derived from the existing World/Script spawn state.
 RpcWire makeClassPreview(unsigned classId,const Gameplay& game);
 }

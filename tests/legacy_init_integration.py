@@ -113,7 +113,7 @@ def run():
         cfg.write_text(f"port={port}\n"+common+f"pawn_script={demo}\n")
         p=start(cfg);output=[]
         reader=threading.Thread(target=lambda:output.extend(p.stdout),daemon=True);reader.start()
-        valid=(1,15,(150.0,250.0,20.0),90.0)
+        valid=(1,188,struct.unpack("<3f",struct.pack("<3f",1263.2261,-1563.6696,13.6910)),90.0)
         denied=(0,0,(0.0,0.0,0.0),0.0)
         try:
             with open_socket(port) as a,open_socket(port) as b:
@@ -190,7 +190,7 @@ def run():
         try:
             with open_socket(port) as a:
                 enter(a,port,b"LuaPreview",0,hostname);send(a,ack(2),port)
-                class_req(a,port,4,0);preview(a.recv(1232),3,1,(1,20,(100.0,200.0,15.0),90.0))
+                class_req(a,port,4,0);preview(a.recv(1232),3,1,valid)
                 send(a,ack(3),port)
                 send(a,frame(5,b"\x20"),port);assert a.recv(1232)==ack(5);count(port,0)
         finally:

@@ -201,3 +201,9 @@ Se registran hasta 16 RPC posteriores a Join por sesión, únicamente sus metada
 La consola aportada de RC22 en SA-MP 0.3.7-R2 confirmó RPC 128 (60 bits de trama, índice 0) y posteriormente RPC 129 de 32 bits (reliability 8), sin decisión ni spawn. La implementación de referencia [RakNet, RakPeer.cpp](https://github.com/openmultiplayer/RakNet/blob/master/Source/RakPeer.cpp) muestra que los envíos RPC sin carga pueden incluir una segunda longitud comprimida de cero. La implementación propia del adaptador acepta exactamente las dos formas: 24 bits (cabecera + longitud cero) y 32 bits (longitud cero + marcador cero); no interpreta datos sobrantes como una solicitud válida.
 
 La autorización y confirmación conservan clase, World generation, secuencia fiable, veto Pawn/Lua e idempotencia. El diagnóstico registra rechazos de RPC 129/52 sin copiar cargas útiles. No cambia la caducidad provisional ni se incorpora sincronización de movimiento.
+
+## RC24: posición entrante después del spawn
+
+Referencia de interfaz pública: [Pawn.RakNet OnFootSync](https://github.com/katursis/Pawn.RakNet/wiki/OnFootSync). Implementación independiente: paquete 207 cliente-servidor, 69 bytes incluyendo identificador. Solo se utiliza la posición, con validaciones de longitud, vectores, cuaternión y estado, sin aplicar vida ni armas. Se requiere sesión y spawn autorizado, generación vigente, jugador vivo y a pie. La secuencia de 16 bits impide aceptar duplicados/reordenados dentro de la ventana modular. Una actualización válida renueva timeout_seconds incluso si el jugador no se mueve; no se notifica posición repetida. No se replica a otros clientes.
+
+RC23 fue probado gráficamente por el usuario. RC24 fija el spawn de demo y por defecto en 1263.2261, -1563.6696, 13.6910; skin 188; ángulo 90. Los gamemodes pueden cambiarlo. Validación gráfica RC24 pendiente.

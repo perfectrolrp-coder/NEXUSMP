@@ -207,6 +207,37 @@ RpcWire makeSpawnResponse(bool allowed){
     Output data;data.little(allowed?1:0,4);
     return data.envelope(129);
 }
+std::optional<Position> parseOnFootPosition(const Frame& frame){
+    // Public incoming packet 207 layout (Pawn.RakNet OnFootSync documentation).
+    // Six key bytes, three position floats, four quaternion floats, four
+    // state bytes, six vector floats, then three uint16 fields.
+    constexpr std::size_t bytes=69;
+    if(frame.messageType!=207||frame.payloadBits!=bytes*8||frame.payload.size()!=bytes||
+       static_cast<unsigned char>(frame.payload[0])!=207)return std::nullopt;
+    auto real=[&](std::size_t at){
+        std::uint32_t raw=0;
+        for(unsigned i=0;i<4;++i)
+            raw|=std::uint32_t(static_cast<unsigned char>(frame.payload[at+i]))<<(8*i);
+        return std::bit_cast<float>(raw);
+    };
+    const Position pos{real(7),real(11),real(15)};
+    if(!validPosition(pos))return std::nullopt;
+    float norm=0;
+    for(std::size_t i=19;i<35;i+=4){
+        const auto v=real(i);
+        if(!std::isfinite(v)||std::abs(v)>1.1f)return std::nullopt;
+        norm+=v*v;
+    }
+    if(norm<0.5f||norm>1.5f)return std::nullopt;
+    if(static_cast<unsigned char>(frame.payload[35])>100||
+       static_cast<unsigned char>(frame.payload[36])>100)return std::nullopt;
+    // Even unused float fields must be finite and within the World bounds.
+    for(std::size_t i=39;i<63;i+=4){
+        const auto v=real(i);
+        if(!std::isfinite(v)||std::abs(v)>20000)return std::nullopt;
+    }
+    return pos;
+}
 RpcWire makeClassPreview(unsigned classId,const Gameplay& game){
     // RPC 128 response, public NetCode/class.hpp, 0.3.7 variant (no DL field).
     // Refuse classes other than the single demo class and incompatible skins.

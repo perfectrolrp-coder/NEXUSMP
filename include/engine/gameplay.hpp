@@ -24,9 +24,9 @@ struct Gameplay {
     unsigned skin=0,color=0xffffffffu,score=0,weapon=0,specialAction=0;
     int money=0;
     bool alive=true,controllable=true;
-    Position spawn{};
-    float spawnAngle=0;
-    unsigned spawnSkin=0;
+    Position spawn{1263.2261f,-1563.6696f,13.6910f};
+    float spawnAngle=90.0f;
+    unsigned spawnSkin=188;
     std::map<unsigned,unsigned> weapons;
     std::optional<Dialog> dialog;
     std::optional<LegacyDialog> legacyDialog;

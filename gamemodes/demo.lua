@@ -16,7 +16,7 @@ end
 
 function OnPlayerConnect(playerId, name)
     EngineLog("Conectado: " .. name .. " | id=" .. playerId)
-    EngineSetSpawn(playerId, 20, 100, 200, 15, 90)
+    EngineSetSpawn(playerId, 188, 1263.2261, -1563.6696, 13.6910, 90)
     SpawnPlayer(playerId)
     GivePlayerMoney(playerId, 100)
     SetPlayerArmour(playerId, 25)
