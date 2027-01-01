@@ -44,3 +44,23 @@ with tempfile.TemporaryDirectory() as d:
     _,_,after=build_frame(reduced,0,800,600,catalog=c)
     assert after["entities"]==1 and after["custom"]==0
 print("PASS renderer: bounded OBJ, clip planes, rotation, perspective, remote player, appearance/disappearance, custom and placeholder meshes")
+
+from motion_wire import parse_motion, MotionBlend
+def frame(tick,x,g=1,world=0):
+    return parse_motion(f"ME1 MOTION {tick} {world} 0 1\nP 0 {g} {x} 0 0 0 7",0)
+blend=MotionBlend()
+assert blend.update(frame(1,0),1.0)
+assert blend.update(frame(2,1),1.1)
+assert .49<blend.samples(1.15)[(0,1)].x<.51
+assert not blend.update(frame(1,0),1.2)
+assert blend.update(frame(3,15),1.2)
+assert blend.samples(1.2)[(0,1)].x==15
+assert blend.update(frame(4,-2,2),1.3)
+assert blend.samples(1.3)[(0,2)].x==-2 and (0,1) not in blend.samples(1.3)
+assert blend.update(frame(5,2,2,1),1.4)
+assert blend.render_scene(Scene(1,0,0,()),1.4) is None
+for bad in ("","\n","ME1 MOTION 1 0 0 1\nP 0 1 nan 0 0 0 7","ME1 MOTION 1 0 0 1\nP 1 1 0 0 0 0 7"):
+    try:parse_motion(bad,0)
+    except ValueError:continue
+    raise AssertionError("Malformed motion accepted")
+print("PASS motion frames: interpolation, stale frames, teleport, generation and dimension isolation")

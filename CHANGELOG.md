@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.0.0-rc28 — movimiento nativo y NL-MP 0.3.0
+
+- Movimiento autoritativo opt-in con velocidad normalizada, salto, gravedad, suelo plano, colisión contra prismas registrados y timeout de intención.
+- Snapshot MOTION autenticado por el token de sesión, dimensión y generación de jugador; interpolación y entrada sostenida en NL-MP.
+- Modelos dinámicos propios hasta 65535 en modo nativo de física; alcance por mundo/interior/jugador.
+- Contraprueba de teletransporte POS/ENTER y pruebas UDP con dos sesiones; separación respecto de legacy.
+
 ## 1.0.0-rc27 — canales RP y NL-MP 0.2.0
 
 - /w, /susurrar, /s, /gritar, /me y /do, con alcance relativo configurable, misma dimensión, moderación Pawn/Lua y atenuación de color. Opt-out para gamemodes propios.

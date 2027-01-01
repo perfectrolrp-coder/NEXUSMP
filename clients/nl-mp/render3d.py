@@ -137,7 +137,7 @@ class Camera:
 def shade(rgb,amount):
     return "#"+"".join(f"{max(0,min(255,round(c*amount))):02x}" for c in rgb)
 
-def build_frame(scene,self_id,width,height,yaw=0,distance=10,catalog=None):
+def build_frame(scene,self_id,width,height,yaw=0,distance=10,catalog=None,floor_z=None):
     catalog=catalog or Catalog()
     own=next((r for r in scene.rows if r[0]=="P" and int(r[1])==self_id),None)
     if own is None:return [],[],{"entities":0,"custom":0,"polygons":0,"rows":len(scene.rows)}
@@ -153,7 +153,7 @@ def build_frame(scene,self_id,width,height,yaw=0,distance=10,catalog=None):
     gx,gy=(math.floor(v/8)*8 for v in anchor[:2])
     for ix in range(-8,9):
         for iy in range(-8,9):
-            x,y=gx+ix*8,gy+iy*8;z=anchor[2]-.015
+            x,y=gx+ix*8,gy+iy*8;z=(anchor[2] if floor_z is None else floor_z)-.015
             polygon(((x,y,z),(x+8,y,z),(x+8,y+8,z),(x,y+8,z)),"#293d39" if (ix+iy)%2 else "#304842")
     # The diagnostic grid is a background, not collision geometry. Never
     # let large ground polygons incorrectly cut into foreground mesh faces.
@@ -193,11 +193,11 @@ def build_frame(scene,self_id,width,height,yaw=0,distance=10,catalog=None):
     labels.sort(reverse=True)
     return ground+polygons,labels,{"entities":entities,"custom":custom,"polygons":len(ground)+len(polygons),"rows":len(scene.rows)}
 
-def draw(canvas,scene,self_id,yaw,distance,catalog):
+def draw(canvas,scene,self_id,yaw,distance,catalog,floor_z=None):
     w,h=max(10,canvas.winfo_width()),max(10,canvas.winfo_height())
     canvas.configure(bg="#1c3447")
     canvas.delete("all")
-    polygons,labels,stats=build_frame(scene,self_id,w,h,yaw,distance,catalog)
+    polygons,labels,stats=build_frame(scene,self_id,w,h,yaw,distance,catalog,floor_z)
     for _,coords,color in polygons:canvas.create_polygon(*coords,fill=color,outline="",width=0)
     for _,x,y,name in labels:canvas.create_text(x,y,text=name,fill="#edf5f9",font=("Segoe UI",9,"bold"),anchor="s")
     canvas.create_text(12,12,text=f"3D • {stats['entities']} entidades / {stats['custom']} modelos OBJ",anchor="nw",fill="#e7eef7",font=("Segoe UI",10,"bold"))

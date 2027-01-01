@@ -36,7 +36,7 @@ def main():
     env.pop("ENGINE_TEST_LUA_LIBRARY", None)
     cases = [("integration", [exe, plugin]), ("browser_integration", [exe]), ("legacy_handshake_integration", [exe]), ("legacy_auth_integration", [exe]), ("legacy_join_integration", [exe, cc]), ("legacy_init_integration", [exe, cc]), ("legacy_spawn_integration", [exe, cc]), ("legacy_chat_integration", [exe, cc])]
     cases.extend((name+"_integration", [exe, cc]) for name in
-                 "pawn entity compat bridge nexus reliable scene mobility bridge_ui amx_shift snapshot spatial nlmp".split())
+                 "pawn entity compat bridge nexus reliable scene mobility bridge_ui amx_shift snapshot spatial nlmp physics".split())
     check([sys.executable, ROOT/"tests/render3d_unit.py"],env)
     for name, arguments in cases:
         check([sys.executable, ROOT/"tests"/(name+".py"), *arguments], env)

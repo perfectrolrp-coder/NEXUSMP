@@ -120,7 +120,21 @@ private:
             if(cmd=="QUIT"){world_.leave(peer);return "ME1 BYE";}
             player->seen=now;return "ME1 PONG";
         }
+        if(cmd=="CAPS"){
+            if(in>>extra)return "ME1 ERR BAD_PACKET";
+            player->seen=now;
+            return "ME1 CAPS "+std::to_string(world_.physicsEnabled()?1:0)+" "+std::to_string(world_.physicsFloor());
+        }
+        if(cmd=="MOTION"){
+            int x,y;unsigned jump;
+            if(!(in>>x>>y>>jump)||in>>extra||x < -1000||x > 1000||y < -1000||y > 1000||jump>1)return "ME1 ERR BAD_INPUT";
+            if(!world_.physicsEnabled())return "ME1 ERR MOTION_DISABLED";
+            player->seen=now;
+            if(!world_.acceptMotion(player->id,x,y,jump,now))return "ME1 ERR BAD_INPUT";
+            return world_.motionSnapshot(player->id);
+        }
         if(cmd=="POS"){
+            if(world_.physicsEnabled())return "ME1 ERR AUTHORITATIVE_MOVEMENT";
             float x,y,z;
             if(!(in>>x>>y>>z)||in>>extra||!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||std::abs(x)>20000||std::abs(y)>20000||std::abs(z)>20000)
                 return "ME1 ERR BAD_POSITION";
@@ -184,6 +198,7 @@ private:
             return "ME1 STATE "+std::to_string(player->dimension.world)+" "+std::to_string(player->dimension.interior)+" "+std::to_string(player->vehicleId);
         }
         if(cmd=="ENTER"){
+            if(world_.physicsEnabled())return "ME1 ERR DRIVING_NOT_IMPLEMENTED";
             unsigned id,seat=0;
             if(!(in>>id)||id==0||id>EntityStore::maxId)return "ME1 ERR BAD_VEHICLE";
             in>>std::ws;

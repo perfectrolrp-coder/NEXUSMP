@@ -22,6 +22,7 @@ struct DynamicItem {
 class DynamicStore {
 public:
     static constexpr unsigned maxId=1000000,maxItems=8192,maxCheckpoints=512;
+    explicit DynamicStore(unsigned objectModelLimit=20000):objectModelLimit_(objectModelLimit){}
     unsigned create(DynamicItem item);
     const DynamicItem* get(unsigned id,DynamicKind kind,bool legacy=false) const;
     bool erase(unsigned id,DynamicKind kind,bool legacy=false);
@@ -63,5 +64,6 @@ private:
     std::map<unsigned,DynamicItem> items_;
     SpatialIndex index_,checkpointIndex_;
     unsigned next_=1;
+    unsigned objectModelLimit_;
 };
 }

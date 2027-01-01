@@ -4,6 +4,7 @@ import re
 import socket
 import time
 from scene_wire import fetch_scene
+from motion_wire import parse_motion
 
 class ProtocolError(RuntimeError):
     pass
@@ -77,6 +78,23 @@ class ClientSession:
 
     def request(self, action, args=""):
         return self.exchange(f"{action} {self.token}" + (" " + args if args else ""))
+
+    def capabilities(self):
+        try:fields=self.request("CAPS").split()
+        except ProtocolError as exc:
+            if isinstance(exc,SessionLost) or str(exc)!="UNKNOWN":raise
+            return False,0.0
+        if len(fields)!=4 or fields[:2]!=["ME1","CAPS"] or fields[2] not in ("0","1"):
+            raise ProtocolError("Capacidades inválidas.")
+        floor=float(fields[3])
+        if not math.isfinite(floor) or abs(floor)>19000:raise ProtocolError("Suelo inválido.")
+        return fields[2]=="1",floor
+
+    def motion(self,x=0,y=0,jump=0):
+        if not all(isinstance(v,int) for v in (x,y,jump)) or not -1000<=x<=1000 or not -1000<=y<=1000 or jump not in (0,1):
+            raise ValueError("Intención de movimiento inválida.")
+        try:return parse_motion(self.request("MOTION",f"{x} {y} {jump}"),self.player_id)
+        except ValueError as exc:raise ProtocolError("Respuesta de movimiento inválida.") from exc
 
     def position(self):
         reply = self.request("GETPOS").split()

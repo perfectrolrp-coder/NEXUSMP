@@ -34,7 +34,7 @@ class Server {
     std::atomic<bool> stopRequested_{false};
     std::uint64_t ticks_=0;
 public:
-    explicit Server(engine::Config config):config_(std::move(config)),world_(config_.maxPlayers,config_.streamDistance,config_.chatRadius,config_.chatAutoBroadcast,config_.rpChatCommands),socket_(config_.bind,config_.port){
+    explicit Server(engine::Config config):config_(std::move(config)),world_(config_.maxPlayers,config_.streamDistance,config_.chatRadius,config_.chatAutoBroadcast,config_.rpChatCommands,config_.physics),socket_(config_.bind,config_.port){
         protocols_.push_back(engine::makeNative(world_,config_.combat));
         if(config_.legacyQueries)protocols_.push_back(engine::makeLegacyQuery(config_,world_));
         if(config_.legacyHandshake)protocols_.push_back(engine::makeLegacyHandshake(config_,world_));
@@ -84,6 +84,7 @@ public:
         std::cout<<"[core] Listening UDP "<<config_.bind<<':'<<config_.port<<" | "<<config_.tickRate<<" Hz\n";
         std::cout<<"[core] Ready. Native gameplay; legacy join/spawn, incoming on-foot position and proximity chat are experimental.\n";
         if(config_.legacyHandshake)std::cout<<"[legacy] Experimental UDP transport enabled; local chat RPC 93 enabled after spawn; no avatar replication.\n";
+        if(config_.physics.enabled)std::cout<<"[physics] Authoritative native walking, jump, floor and registered object collision enabled.\n";
         auto started=engine::Clock::now();
         auto next=started, cleanup=started;
         const auto step=std::chrono::microseconds(1000000/config_.tickRate);
@@ -92,6 +93,7 @@ public:
             if(duration&&now-started>=std::chrono::seconds(duration))break;
             world_.expire(now,config_.timeoutSeconds);
             world_.tickVehicles(now);
+            world_.tickPhysics(now,static_cast<float>(step.count())/1000000.0f);
             world_.tickStreamer();
             for(auto& p:protocols_)p->tick(now);
             if(now-cleanup>=std::chrono::seconds(1)){
@@ -156,7 +158,7 @@ int main(int argc,char** argv){
         for(int i=1;i<argc;++i){
             const std::string arg=argv[i];
             if(arg=="--help"){std::cout<<"engine-server [--config FILE] [--no-console] [--duration SECONDS] [--check-config]\n";return 0;}
-            if(arg=="--version"){std::cout<<"NEXUS-MP 1.0.0-rc27\n";return 0;}
+            if(arg=="--version"){std::cout<<"NEXUS-MP 1.0.0-rc28\n";return 0;}
             if(arg=="--config"&&i+1<argc)config=argv[++i];
             else if(arg=="--no-console")console=false;
             else if(arg=="--check-config")validate=true;
@@ -166,7 +168,7 @@ int main(int argc,char** argv){
                 console=false;
             }else throw std::runtime_error("Invalid argument: "+arg);
         }
-        std::cout<<"NEXUS-MP 1.0.0-rc27\n";
+        std::cout<<"NEXUS-MP 1.0.0-rc28\n";
         auto settings=engine::Config::load(config);
         if(validate){std::cout<<"[core] Configuration syntax and settings valid (runtime not started).\n";return 0;}
         if(settings.allowRemoteDevelopment&&settings.bind!="127.0.0.1")std::cerr<<"[warning] Development network bind enabled; use an isolated network.\n";

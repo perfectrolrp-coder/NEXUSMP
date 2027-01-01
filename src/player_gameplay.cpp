@@ -22,14 +22,14 @@ bool World::giveMoney(unsigned id,int v){
     p->game.money=static_cast<int>(sum);return true;
 }
 bool World::resetMoney(unsigned id){auto* p=getById(id);if(!p)return false;p->game.money=0;return true;}
-bool World::setControllable(unsigned id,bool v){auto* p=getById(id);if(!p)return false;p->game.controllable=v;return true;}
+bool World::setControllable(unsigned id,bool v){auto* p=getById(id);if(!p)return false;p->game.controllable=v;if(!v)p->motion={};return true;}
 bool World::setSpawn(unsigned id,unsigned skin,Position pos,float angle){
     auto* p=getById(id);if(!p||skin>65535||!validPosition(pos)||!std::isfinite(angle)||angle<0||angle>=360)return false;
     p->game.spawn=pos;p->game.spawnSkin=skin;p->game.spawnAngle=angle;return true;
 }
 bool World::spawn(unsigned id,bool notify){
     auto* p=getById(id);if(!p||(notify&&(p->game.alive||!p->game.controllable)))return false;
-    exitVehicle(id,false);auto& g=p->game;g.health=100;g.armour=0;g.alive=true;g.controllable=true;g.skin=g.spawnSkin;g.angle=g.spawnAngle;g.weapon=0;g.specialAction=0;g.weapons.clear();p->position=g.spawn;
+    exitVehicle(id,false);auto& g=p->game;g.health=100;g.armour=0;g.alive=true;g.controllable=true;g.skin=g.spawnSkin;g.angle=g.spawnAngle;g.weapon=0;g.specialAction=0;g.weapons.clear();p->position=g.spawn;p->motion={};
     if(notify)emit({EventType::Spawn,id,p->name,p->position,{}});
     return true;
 }

@@ -35,7 +35,7 @@ def package(server,output):
         amx=work/"nlmp_scene_demo.amx"
         cc=server.parent/"pawncc.exe";inspect_pe(cc)
         subprocess.run([str(cc),str(ROOT/"gamemodes/nlmp_scene_demo.pwn"),"-i"+str(ROOT/"sdk/pawn/include"),"-i"+str(ROOT/"third_party/pawn/include"),"-p"+str(ROOT/"sdk/pawn/include/engine_prefix.inc"),"-d1","-O2","-o"+str(amx)],check=True,timeout=30)
-        cfg=work/"server.cfg";cfg.write_text(f"bind=127.0.0.1\nport={port}\ntimeout_seconds=30\nchat_radius=20\npawn_script={amx}\n")
+        cfg=work/"server.cfg";cfg.write_text(f"bind=127.0.0.1\nport={port}\ntimeout_seconds=30\nchat_radius=20\nnative_physics=true\nphysics_floor_z=13.691\ncollision_models=60001:0.9:0.65:1.22,60002:0.5:0.5:2.1\npawn_script={amx}\n")
         report=work/"smoke.json"
         with subprocess.Popen([str(server),"--config",str(cfg),"--duration","75"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,cwd=work) as process:
             try:
@@ -45,7 +45,7 @@ def package(server,output):
                 else:raise RuntimeError("Server not ready")
                 subprocess.run([str(exe),"--smoke-test",str(report),"--port",str(port)],check=True,timeout=50,cwd=work)
                 result=json.loads(report.read_text(encoding="utf-8"))
-                assert result["version"]=="0.2.0" and result["custom_models"]>=3 and all(result[k] is True for k in ("connection","scene","movement","chat","gui","roleplay","render3d","second_scene"))
+                assert result["version"]=="0.3.0" and result["custom_models"]>=3 and all(result[k] is True for k in ("connection","scene","movement","chat","gui","roleplay","render3d","second_scene","authoritative","jump","teleport_rejected"))
                 print("NL-MP WINDOWS SMOKE:",json.dumps(result),flush=True)
             finally:
                 process.terminate()
@@ -66,7 +66,7 @@ def package(server,output):
                 if src.is_file():shutil.copy2(src,licenses/("PyInstaller-"+file.name))
         for candidate in (base/"tcl").rglob("license.terms"):
             shutil.copy2(candidate,licenses/(candidate.parent.name+"-license.terms"))
-        manifest={"version":"0.2.0","architecture":"x86_64 PE32+","smoke_test":result,
+        manifest={"version":"0.3.0","architecture":"x86_64 PE32+","smoke_test":result,
                   "files":{str(p.relative_to(stage)).replace("\\","/"):hashlib.sha256(p.read_bytes()).hexdigest() for p in stage.rglob("*") if p.is_file()}}
         (stage/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
         with zipfile.ZipFile(output,"w",zipfile.ZIP_DEFLATED) as z:

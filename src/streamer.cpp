@@ -78,7 +78,7 @@ unsigned DynamicStore::create(DynamicItem i){
        !std::isfinite(i.drawDistance)||i.drawDistance<0||i.drawDistance>5000||
        !std::isfinite(i.size)||i.size<=0||i.size>500||
        !scopeValid(i.world,i.interior,i.player)||
-       i.text.size()>144||i.text.find('\0')!=std::string::npos||(i.kind==DynamicKind::Object&&(!i.model||i.model>20000))||
+       i.text.size()>144||i.text.find('\0')!=std::string::npos||(i.kind==DynamicKind::Object&&(!i.model||i.model>objectModelLimit_))||
        (i.kind==DynamicKind::Pickup&&(!i.model||i.model>20000||i.type>255)))return 0;
     i.id=next_;const auto id=i.id;
     const bool cp=i.kind==DynamicKind::Checkpoint;

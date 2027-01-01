@@ -1,4 +1,4 @@
-# NEXUS-MP — 1.0.0-rc27 (canales RP y NL-MP 0.2.0)
+# NEXUS-MP — 1.0.0-rc28 (simulación nativa y NL-MP 0.3.0)
 
 Nombre del proyecto: NEXUS-MP. Se conserva engine-server como alias técnico compatible.
 
@@ -10,11 +10,18 @@ con sus avisos de licencia en third_party/pawn.
 
 ## Aviso de entrega
 
-RC27 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
+RC28 es una versión candidata de desarrollo local, **no** una versión 1.0 estable.
 No se debe anunciar como servidor SA-MP/open.mp jugable ni exponer a Internet:
-los transportes ME1/ME2 no tienen cifrado/autenticación de cuentas, control de físicas,
-anticheat completo o pruebas de producción. RC21 agrega la autorización RPC 129 y la confirmación RPC 52 tras InitGame y la previsualización RC20. La autorización respeta la clase seleccionada y los callbacks Pawn/Lua. RC22 admite solicitudes de clase con índice de 32 y 16 bits. La prueba aportada de RC22 en SA-MP 0.3.7-R2 confirmó RPC 128 y recibió RPC 129 de 32 bits sin aprobarlo. RC23 admite las dos formas exactas de RPC vacío (24/32 bits) para 129/52, preservando los controles de spawn. La prueba gráfica de RC23 aportada por el usuario confirmó el spawn, pero la sesión caducaba sin actividad reconocida. RC24 establece el spawn inicial por defecto y de las demos en (1263.2261, -1563.6696, 13.6910), skin 188 y ángulo 90. Acepta posición entrante del paquete 207 después del spawn; El registro real del usuario RC24 confirmó recepción del paquete 207 y aproximadamente 80 segundos de sesión. RC25 conecta RPC 101 (chat), RPC 50 (comando) y RPC 93 (mensaje de servidor) con Pawn/Lua. Las pruebas automatizadas RC25 usan pares sintéticos; la prueba gráfica del chat sigue pendiente.
+los transportes ME1/ME2 no tienen cifrado/autenticación de cuentas, anticheat completo o pruebas de producción. RC21 agrega la autorización RPC 129 y la confirmación RPC 52 tras InitGame y la previsualización RC20. La autorización respeta la clase seleccionada y los callbacks Pawn/Lua. RC22 admite solicitudes de clase con índice de 32 y 16 bits. La prueba aportada de RC22 en SA-MP 0.3.7-R2 confirmó RPC 128 y recibió RPC 129 de 32 bits sin aprobarlo. RC23 admite las dos formas exactas de RPC vacío (24/32 bits) para 129/52, preservando los controles de spawn. La prueba gráfica de RC23 aportada por el usuario confirmó el spawn, pero la sesión caducaba sin actividad reconocida. RC24 establece el spawn inicial por defecto y de las demos en (1263.2261, -1563.6696, 13.6910), skin 188 y ángulo 90. Acepta posición entrante del paquete 207 después del spawn; El registro real del usuario RC24 confirmó recepción del paquete 207 y aproximadamente 80 segundos de sesión. RC25 conecta RPC 101 (chat), RPC 50 (comando) y RPC 93 (mensaje de servidor) con Pawn/Lua. Las pruebas automatizadas RC25 usan pares sintéticos; la prueba gráfica del chat sigue pendiente.
 La prioridad de una versión estable es la interoperabilidad real.
+
+## RC28 y NL-MP 0.3.0
+
+- Modo nativo opt-in: el cliente transmite intención de movimiento y salto; el servidor resuelve velocidad, gravedad, contacto con el suelo y colisiones.
+- Snapshots MOTION con ID y generación; cliente con interpolación, no predicción, y retención de entrada de 420 ms como máximo sin nuevos paquetes.
+- Colliders de modelos propios configurados con semiejes XY y altura, para objetos estáticos y dinámicos verticales y rotación Z. Los límites dinámicos de modelos se amplían a 65535 únicamente en modo de física.
+- Demo independiente: `start-nlmp-windows.bat` y `NL-MP.exe`. La demo legacy sigue separada; no iniciar ambos servidores en el mismo puerto.
+- [Detalles y alcance de RC28](docs/rc28-validation.md).
 
 ## RC27 y NL-MP 0.2.0
 
@@ -55,10 +62,10 @@ La prioridad de una versión estable es la interoperabilidad real.
 | MySQL R41 | Subconjunto Pawn (Connector/C); prueba de protocolo local |
 | Pawn + Lua simultáneos | Opt-in (un runtime de cada tipo) |
 | Pasajeros y velocidad cinemática | Implementados y probados por protocolo propio |
-| Física de colisión, replicación push | Pendiente |
+| Física de colisión, replicación push | Física elemental nativa opt-in; snapshots solicitados, no push; legacy sin cambios |
 | Autenticación, cifrado, despliegue público | Pendiente |
-| Linux | Make y CMake disponibles; consultar validación de RC27 |
-| Windows | La receta PE32+ AMD64 con Zig y MSVC/CI están incluidas. RC27 requiere recompilación y verificación en Windows. |
+| Linux | Make y CMake disponibles; consultar validación de RC28 |
+| Windows | La receta PE32+ AMD64 con Zig y MSVC/CI están incluidas. RC28 se construye y verifica mediante CI; consultar el resultado de la revisión correspondiente. |
 
 **No sustituye todavía a samp-server u omp-server.** Ejecuta AMX y Lua
 escritos para su API propia, pero no proporciona las nativas completas de

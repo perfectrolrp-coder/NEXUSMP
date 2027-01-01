@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include "engine/physics.hpp"
 #include <string>
 namespace engine {
 struct Config {
@@ -17,6 +18,7 @@ struct Config {
     std::string storagePath,storageLibrary;
     bool combat=false,dualScripting=false,mysqlEnabled=false,allowRemoteDevelopment=false,chatAutoBroadcast=true,rpChatCommands=true;
     std::string mysqlLibrary;
+    PhysicsSettings physics;
     static Config load(const std::string& path);
 };
 }

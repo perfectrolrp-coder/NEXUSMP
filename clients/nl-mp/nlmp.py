@@ -10,24 +10,27 @@ import time
 from session import ClientSession, ProtocolError, SessionLost
 from scene_wire import SceneError
 from render3d import Catalog, build_frame, draw as draw_3d
+from motion_wire import SharedInput, MotionBlend
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 BG, PANEL, TXT, MUTED, CYAN = "#10151e", "#192331", "#e7eef7", "#9badc1", "#53d8ce"
 
-def worker(host, port, name, actions, events, stop):
+def worker(host, port, name, actions, events, stop, inputs=None):
     session = None
     try:
         session = ClientSession(host,port,name)
-        events.put(("connected",session.player_id))
-        next_scene = next_ui = 0
+        authoritative,floor=session.capabilities()
+        inputs=inputs or SharedInput()
+        events.put(("connected",(session.player_id,authoritative,floor)))
+        next_scene = next_ui = next_motion = 0
         while not stop.is_set():
             try:
-                action, arg = actions.get(timeout=.05)
+                action, arg = actions.get(timeout=.025)
             except queue.Empty:
                 action = None
             if action:
                 try:
-                    if action == "move":
+                    if action == "move" and not authoritative:
                         session.move(*arg)
                         # A capture is limited to one per second by the server.
                         # Keep its independent cadence even when moving.
@@ -39,6 +42,9 @@ def worker(host, port, name, actions, events, stop):
                         raise
                     events.put(("notice",str(exc)))
             now = time.monotonic()
+            if authoritative and now>=next_motion:
+                events.put(("motion",session.motion(*inputs.take())))
+                next_motion=time.monotonic()+.10
             if now >= next_ui:
                 for _, value, color in session.messages():
                     events.put(("chat",(value,color)))
@@ -113,7 +119,7 @@ def make_app(root):
     for col,title,width in (("kind","Entidad",85),("id","ID",48),("model","Nombre/modelo",125)):
         tree.heading(col,text=title);tree.column(col,width=width,stretch=True)
     tree.grid(row=1,column=1,sticky="nsew")
-    info=tk.StringVar(value="Vista 3D de prueba • WASD / Q-E para girar • terreno visual sin colisiones")
+    info=tk.StringVar(value="Vista 3D • WASD / Q-E para girar • Espacio para saltar en modo nativo")
     ttk.Label(main,textvariable=info,foreground=MUTED).grid(row=2,column=0,columnspan=2,sticky="w",pady=8)
     chat=tk.Text(main,bg=PANEL,fg=TXT,font=("Segoe UI",10),wrap="word",state="disabled",height=7,relief="flat",padx=10,pady=8)
     chat.grid(row=3,column=0,columnspan=2,sticky="nsew")
@@ -122,6 +128,7 @@ def make_app(root):
     send=ttk.Button(bar,text="Enviar",state="disabled");send.grid(row=0,column=1,padx=(8,0))
     events=queue.Queue(); actions=queue.Queue(maxsize=8); stop=None; thread=None; self_id=None; last_scene=None
     yaw=0.0; distance=10.0; catalog=Catalog()
+    authoritative=False;floor_z=None;inputs=SharedInput();blend=MotionBlend();held=set();last_render=None
     def add(value,color=0x9badc1ff):
         tag=f"c{color:08x}"
         chat.configure(state="normal")
@@ -140,7 +147,7 @@ def make_app(root):
         if value and post("text",value):line.delete(0,"end")
         return "break"
     def draw(scene=None):
-        nonlocal last_scene
+        nonlocal last_scene,last_render
         if scene is not None:last_scene=scene
         canvas.delete("all")
         w,h=max(10,canvas.winfo_width()),max(10,canvas.winfo_height())
@@ -148,12 +155,17 @@ def make_app(root):
             canvas.configure(bg="#111d28")
             canvas.create_text(w/2,h/2,text="Conecta a NEXUS-MP",fill=MUTED,font=("Segoe UI",15))
             return
-        rows=last_scene.rows
+        displayed=blend.render_scene(last_scene) if authoritative else last_scene
+        if displayed is None:
+            canvas.create_text(w/2,h/2,text="Actualizando mundo…",fill=MUTED)
+            return
+        last_render=displayed.rows
+        rows=displayed.rows
         player=next((r for r in rows if r[0]=="P" and int(r[1])==self_id),None)
         if not player:return
         px,py,pz=map(float,player[4:7])
         if mode.get()=="3D":
-            draw_3d(canvas,last_scene,self_id,yaw,distance,catalog)
+            draw_3d(canvas,displayed,self_id,yaw,distance,catalog,floor_z if authoritative else None)
         else:
             canvas.configure(bg="#111d28")
             cx,cy=w/2,h/2
@@ -177,37 +189,43 @@ def make_app(root):
             for item in tree.get_children():tree.delete(item)
             for r in rows[:500]:
                 tree.insert("","end",values=({"P":"Jugador","V":"Vehículo","O":"Objeto","D":"Dinámico"}[r[0]],r[1],r[3] if r[0] in ("P","D") else r[2]))
-            info.set(f"X {px:.2f}   Y {py:.2f}   Z {pz:.2f}   |   Mundo {last_scene.world} / Interior {last_scene.interior}   |   {len(rows)} entidades • WASD / Q-E")
+        info.set(f"X {px:.2f}   Y {py:.2f}   Z {pz:.2f}   |   Mundo {last_scene.world} / Interior {last_scene.interior}   |   {len(rows)} entidades • WASD / Q-E / Espacio" if authoritative else f"X {px:.2f}   Y {py:.2f}   Z {pz:.2f} | Modo diagnóstico")
     def begin():
-        nonlocal thread,stop,actions
+        nonlocal thread,stop,actions,inputs,blend,last_render
         if thread and thread.is_alive():return
-        actions=queue.Queue(maxsize=8);stop=threading.Event()
+        actions=queue.Queue(maxsize=8);stop=threading.Event();inputs=SharedInput();blend=MotionBlend();held.clear();last_render=None
         status.set("Conectando…");connect.configure(state="disabled");disconnect.configure(state="normal")
-        thread=threading.Thread(target=worker,args=(host.get(),port.get(),name.get(),actions,events,stop),daemon=True)
+        thread=threading.Thread(target=worker,args=(host.get(),port.get(),name.get(),actions,events,stop,inputs),daemon=True)
         thread.start()
     def leave():
+        inputs.clear();held.clear()
         if stop:stop.set()
         status.set("Desconectando…")
         disconnect.configure(state="disabled")
     def poll():
-        nonlocal self_id,last_scene
+        nonlocal self_id,last_scene,authoritative,floor_z
         try:
             for _ in range(100):
                 event,value=events.get_nowait()
                 if event=="connected":
-                    self_id=value;status.set(f"Conectado • ID {value} • ME2")
+                    self_id,authoritative,floor_z=value;status.set(f"Conectado • ID {self_id} • "+("Simulación del servidor" if authoritative else "Diagnóstico ME2"))
                     line.configure(state="normal");send.configure(state="normal");canvas.focus_set()
                 elif event=="disconnected":
-                    self_id=None;last_scene=None;draw();status.set("Sin conexión")
+                    self_id=None;last_scene=None;authoritative=False;inputs.clear();held.clear();draw();status.set("Sin conexión")
                     for item in tree.get_children():tree.delete(item)
-                    info.set("Vista 3D de prueba • WASD / Q-E para girar • terreno visual sin colisiones")
+                    info.set("Vista 3D • WASD / Q-E para girar • Espacio para saltar en modo nativo")
                     connect.configure(state="normal");disconnect.configure(state="disabled");line.configure(state="disabled");send.configure(state="disabled")
                 elif event=="scene":draw(value)
+                elif event=="motion":blend.update(value)
                 elif event=="chat":add(*value)
                 elif event=="notice":add(value,0xe6ac6aff)
         except queue.Empty:pass
-        root.after(60,poll)
+        if authoritative and last_scene is not None and self_id is not None:
+            displayed=blend.render_scene(last_scene)
+            if displayed is None or displayed.rows!=last_render:draw()
+        root.after(45,poll)
     def close():
+        inputs.clear();held.clear()
         if stop:stop.set()
         def await_close():
             if thread and thread.is_alive():root.after(50,await_close)
@@ -218,28 +236,45 @@ def make_app(root):
     canvas.bind("<Button-1>",lambda e:canvas.focus_set())
     def rotate_camera(delta):
         nonlocal yaw
-        yaw=(yaw+delta)%360;draw();canvas.focus_set()
+        yaw=(yaw+delta)%360;update_input();draw();canvas.focus_set()
     def zoom(delta):
         nonlocal distance
         distance=max(4,min(26,distance+delta));draw()
     def swap():
         mode.set("2D" if mode.get()=="3D" else "3D")
         toggle.configure(text="Vista 3D" if mode.get()=="2D" else "Vista 2D")
-        draw();canvas.focus_set()
-    def walk(dx,dy):
+        update_input();draw();canvas.focus_set()
+    directions={"w":(0,1),"s":(0,-1),"a":(-1,0),"d":(1,0),"Up":(0,1),"Down":(0,-1),"Left":(-1,0),"Right":(1,0)}
+    def update_input(jump=False):
         a=math.radians(yaw if mode.get()=="3D" else 0)
-        post("move",(dx*math.cos(a)-dy*math.sin(a),dx*math.sin(a)+dy*math.cos(a)))
+        dx=sum(directions[k][0] for k in held if k in directions)
+        dy=sum(directions[k][1] for k in held if k in directions)
+        n=max(1,math.hypot(dx,dy));dx/=n;dy/=n
+        inputs.set(dx*math.cos(a)-dy*math.sin(a),dx*math.sin(a)+dy*math.cos(a),jump)
+    def key_press(key):
+        if not authoritative and key in directions:
+            dx,dy=directions[key];a=math.radians(yaw if mode.get()=="3D" else 0)
+            post("move",(1.5*(dx*math.cos(a)-dy*math.sin(a)),1.5*(dx*math.sin(a)+dy*math.cos(a))))
+            return
+        if key not in held:
+            held.add(key);update_input(key=="space")
+    def key_release(key):
+        held.discard(key);update_input()
+    def focus_lost(event):
+        held.clear();inputs.clear()
     toggle.configure(command=swap)
     orbit_left.configure(command=lambda:rotate_camera(-15))
     orbit_right.configure(command=lambda:rotate_camera(15))
-    for key,delta in {"w":(0,1.5),"s":(0,-1.5),"a":(-1.5,0),"d":(1.5,0),"Up":(0,1.5),"Down":(0,-1.5),"Left":(-1.5,0),"Right":(1.5,0)}.items():
-        canvas.bind(f"<KeyPress-{key}>",lambda e,d=delta:walk(*d))
+    for key in (*directions,"space"):
+        canvas.bind(f"<KeyPress-{key}>",lambda e,k=key:key_press(k))
+        canvas.bind(f"<KeyRelease-{key}>",lambda e,k=key:key_release(k))
+    canvas.bind("<FocusOut>",focus_lost)
     canvas.bind("<KeyPress-q>",lambda e:rotate_camera(-15))
     canvas.bind("<KeyPress-e>",lambda e:rotate_camera(15))
     canvas.bind("<MouseWheel>",lambda e:zoom(-1 if e.delta>0 else 1))
     canvas.bind("<Button-4>",lambda e:zoom(-1))
     canvas.bind("<Button-5>",lambda e:zoom(1))
-    root.protocol("WM_DELETE_WINDOW",close);root.after(60,poll)
+    root.protocol("WM_DELETE_WINDOW",close);root.after(45,poll)
     draw()
 
 def smoke(path,port,name,gui=True):
@@ -249,9 +284,23 @@ def smoke(path,port,name,gui=True):
         scene=s.scene()
         assert any(r[0]=="P" and int(r[1])==s.player_id for r in scene.rows)
         report.update(connection=True,scene=True,entities=len(scene.rows))
-        start=s.position(); end=s.move(1,0)
-        assert abs(end[0]-start[0]-1)<.001
-        report["movement"]=True
+        enabled,floor=s.capabilities()
+        assert enabled,"Windows smoke must use authoritative physics"
+        start=s.position()
+        for _ in range(6):
+            s.motion(1000,0,0);time.sleep(.10)
+        end=s.motion().players[0].position
+        assert 1.5<end[0]-start[0]<3.6
+        try:s.set_position(0,0,100)
+        except ProtocolError as exc:assert str(exc)=="AUTHORITATIVE_MOVEMENT"
+        else:raise AssertionError("Client teleport accepted")
+        s.motion(0,0,1);time.sleep(.25)
+        high=s.motion().players[0].z
+        assert high>floor+.5
+        time.sleep(1.1)
+        landed=s.motion().players[0]
+        assert abs(landed.z-floor)<.03 and landed.flags&1
+        report.update(movement=True,authoritative=True,jump=True,teleport_rejected=True)
         s.send_text("NL-MP smoke")
         assert any(m[1]==name+": NL-MP smoke" for m in s.messages())
         report["chat"]=True
@@ -260,7 +309,7 @@ def smoke(path,port,name,gui=True):
         report["roleplay"]=True
         time.sleep(1.2)
         scene=s.scene()
-        polygons,labels,stats=build_frame(scene,s.player_id,900,500)
+        polygons,labels,stats=build_frame(scene,s.player_id,900,500,floor_z=floor)
         assert stats["entities"]>=1 and stats["polygons"]>10 and polygons
         assert all(math.isfinite(x) for _,coords,_ in polygons for x in coords)
         report.update(render3d=True,polygons=stats["polygons"],custom_models=stats["custom"],second_scene=True)

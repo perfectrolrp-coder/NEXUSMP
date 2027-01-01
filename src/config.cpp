@@ -3,6 +3,10 @@
 #include <charconv>
 #include <stdexcept>
 #include <unordered_set>
+#include <sstream>
+#include <locale>
+#include <cmath>
+#include <algorithm>
 namespace engine {
 static std::string trim(std::string s) {
     auto a=s.find_first_not_of(" \t\r\n"), b=s.find_last_not_of(" \t\r\n");
@@ -12,6 +16,25 @@ static unsigned number(const std::string& s,unsigned lo,unsigned hi) {
     unsigned n=0; auto [p,ec]=std::from_chars(s.data(),s.data()+s.size(),n);
     if(ec!=std::errc{}||p!=s.data()+s.size()||n<lo||n>hi) throw std::runtime_error("Invalid number: "+s);
     return n;
+}
+static float real(const std::string& s,float lo,float hi){
+    std::istringstream in(s);in.imbue(std::locale::classic());
+    float n;std::string extra;
+    if(!(in>>n)||in>>extra||!std::isfinite(n)||n<lo||n>hi)throw std::runtime_error("Invalid real: "+s);
+    return n;
+}
+static void colliders(PhysicsSettings& physics,const std::string& value){
+    if(value.empty())return;
+    std::istringstream models(value);std::string row;
+    if(value.back()==',')throw std::runtime_error("Invalid collision_models");
+    while(std::getline(models,row,',')){
+        std::replace(row.begin(),row.end(),':',' ');
+        std::istringstream fields(row);fields.imbue(std::locale::classic());
+        std::string model,x,y,h,extra;
+        if(!(fields>>model>>x>>y>>h)||fields>>extra||physics.models.size()>=64)throw std::runtime_error("Invalid collision_models");
+        auto id=number(model,1,65535);
+        if(!physics.models.emplace(id,CollisionModel{real(x,.05f,50),real(y,.05f,50),real(h,.05f,100)}).second)throw std::runtime_error("Duplicate collider model");
+    }
 }
 Config Config::load(const std::string& path) {
     std::ifstream f(path); if(!f) throw std::runtime_error("Cannot open config: "+path);
@@ -36,6 +59,12 @@ Config Config::load(const std::string& path) {
             if(v!="true"&&v!="false")throw std::runtime_error("rp_chat_commands must be true or false");
             c.rpChatCommands=v=="true";
         }
+        else if(k=="native_physics"){
+            if(v!="true"&&v!="false")throw std::runtime_error("native_physics must be true or false");
+            c.physics.enabled=v=="true";
+        }
+        else if(k=="physics_floor_z")c.physics.floorZ=real(v,-19000,19000);
+        else if(k=="collision_models")colliders(c.physics,v);
         else if(k=="hostname") c.hostname=v;
         else if(k=="gamemode") c.gamemode=v;
         else if(k=="language") c.language=v;
@@ -99,6 +128,7 @@ Config Config::load(const std::string& path) {
     if(c.legacyAuth&&!c.legacyHandshake)throw std::runtime_error("legacy_auth requires legacy_handshake=true");
     if(c.legacyHandshake&&c.bind!="127.0.0.1")throw std::runtime_error("legacy_handshake requires bind=127.0.0.1 (experimental transport)");
     if(c.mysqlEnabled&&c.pawnScript.empty())throw std::runtime_error("mysql_enabled requires pawn_script");
+    if(c.physics.enabled&&c.legacyHandshake)throw std::runtime_error("native_physics requires legacy_handshake=false (separate experimental modes)");
     return c;
 }
 }

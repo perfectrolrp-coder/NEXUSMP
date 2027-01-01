@@ -72,8 +72,141 @@ bool World::setPosition(unsigned id,Position pos,bool notify){
         }else exitVehicle(id,false);
     }
     p->position=pos;
+    if(!notify)p->motion={};
     if(notify)emit({EventType::Position,p->id,p->name,pos,{}});
     return true;
+}
+namespace {
+constexpr float bodyRadius=.32f,bodyHeight=1.75f,walkSpeed=4.0f,gravity=9.81f,jumpSpeed=5.2f;
+constexpr float epsilon=.002f,pi=3.14159265358979323846f;
+struct Solid {
+    Position pos;
+    CollisionModel model;
+    float c=1,s=0;
+    // Penetration into the expanded upright OBB; negative means outside.
+    float penetration(Position p)const {
+        const float dx=p.x-pos.x,dy=p.y-pos.y;
+        return std::min(model.halfX+bodyRadius-std::abs(c*dx+s*dy),
+                        model.halfY+bodyRadius-std::abs(-s*dx+c*dy));
+    }
+    float top()const{return pos.z+model.height;}
+    bool vertical(Position feet)const{return feet.z<top()-epsilon&&feet.z+bodyHeight>pos.z+epsilon;}
+};
+}
+bool World::acceptMotion(unsigned id,int x,int y,unsigned jump,Clock::time_point now){
+    auto* p=getById(id);
+    if(!physics_.enabled||!p||p->token.empty()||x < -1000||x > 1000||y < -1000||y > 1000||jump>1)return false;
+    if(!p->game.alive||!p->game.controllable||p->vehicleId){p->motion={};return true;}
+    const float fx=x/1000.0f,fy=y/1000.0f;
+    const float scale=std::max(1.0f,std::sqrt(fx*fx+fy*fy));
+    p->motion.x=fx/scale;p->motion.y=fy/scale;
+    if(jump&&!p->motion.jumpHeld)p->motion.jumpPending=true;
+    p->motion.jumpHeld=jump!=0;
+    // Never move indefinitely when the client stops sending input.
+    p->motion.expires=now+std::chrono::milliseconds(420);
+    return true;
+}
+void World::tickPhysics(Clock::time_point now,float dt){
+    if(!physics_.enabled)return;
+    ++motionTick_;
+    dt=std::clamp(dt,0.0f,.1f);
+    std::vector<std::pair<unsigned,std::uint64_t>> moved;
+    for(auto& [peer,p]:players_){
+        if(p.token.empty()||!p.game.alive||!p.game.controllable||p.vehicleId){p.motion={};continue;}
+        auto& m=p.motion;
+        if(now>=m.expires){m.x=m.y=0;m.jumpHeld=m.jumpPending=false;}
+        if(p.position.z<physics_.floorZ){p.position.z=physics_.floorZ;m.verticalVelocity=0;}
+        std::vector<Solid> solids;
+        const auto collect=[&](unsigned model,Position at,Position rotation){
+            auto it=physics_.models.find(model);
+            if(it==physics_.models.end()||std::abs(rotation.x)>.01f||std::abs(rotation.y)>.01f)return;
+            const auto& bounds=it->second;
+            const float range=std::hypot(bounds.halfX,bounds.halfY)+2.0f;
+            if(std::abs(p.position.x-at.x)>range||std::abs(p.position.y-at.y)>range)return;
+            const float a=rotation.z*pi/180.0f;
+            solids.push_back({at,bounds,std::cos(a),std::sin(a)});
+        };
+        for(const auto& [id,o]:entities_.objects())if(o.dimension==p.dimension)collect(o.model,o.position,o.rotation);
+        for(const auto& [id,o]:dynamic_.items())
+            if(o.kind==DynamicKind::Object&&(o.world<0||static_cast<unsigned>(o.world)==p.dimension.world)
+                &&(o.interior<0||static_cast<unsigned>(o.interior)==p.dimension.interior)
+                &&(o.player<0||static_cast<unsigned>(o.player)==p.id))collect(o.model,o.position,o.rotation);
+        const auto old=p.position;
+        auto feet=old;
+        float support=physics_.floorZ;
+        for(const auto& solid:solids)
+            if(solid.penetration(feet)>0&&feet.z>=solid.top()-epsilon)
+                support=std::max(support,solid.top());
+        m.grounded=feet.z<=support+epsilon&&m.verticalVelocity<=0;
+        if(m.grounded){feet.z=support;m.verticalVelocity=0;}
+        if(m.jumpPending&&m.grounded){m.verticalVelocity=jumpSpeed;m.grounded=false;}
+        m.jumpPending=false;
+        // Move axes separately, allowing sliding along a wall and escaping a
+        // collider if an explicit script teleport placed the player in one.
+        const auto allowed=[&](Position from,Position to){
+            if(!validPosition(to))return false;
+            for(const auto& solid:solids){
+                if(!solid.vertical(to))continue;
+                const float penetration=solid.penetration(to);
+                if(penetration>0&&penetration>=solid.penetration(from)-epsilon)return false;
+            }
+            return true;
+        };
+        auto trial=feet;trial.x+=m.x*walkSpeed*dt;
+        if(allowed(feet,trial))feet.x=trial.x;
+        trial=feet;trial.y+=m.y*walkSpeed*dt;
+        if(allowed(feet,trial))feet.y=trial.y;
+        if(std::abs(m.x)+std::abs(m.y)>.001f){
+            auto angle=std::atan2(-m.x,m.y)*180.0f/pi;
+            if(angle<0)angle+=360;
+            p.game.angle=angle;
+        }
+        // Gravity and land on the highest crossed registered surface.
+        m.verticalVelocity=std::max(-30.0f,m.verticalVelocity-gravity*dt);
+        float z=feet.z+m.verticalVelocity*dt;
+        if(m.verticalVelocity<=0){
+            float landing=physics_.floorZ;
+            for(const auto& solid:solids)
+                if(solid.penetration(feet)>0&&feet.z>=solid.top()-epsilon&&z<=solid.top())landing=std::max(landing,solid.top());
+            if(z<=landing){z=landing;m.verticalVelocity=0;m.grounded=true;}else m.grounded=false;
+        }else{
+            // Stop upward motion at the underside of an elevated collider.
+            for(const auto& solid:solids)
+                if(solid.penetration(feet)>0&&feet.z+bodyHeight<=solid.pos.z+epsilon&&z+bodyHeight>=solid.pos.z){
+                    z=std::min(z,solid.pos.z-bodyHeight);m.verticalVelocity=0;
+                }
+            m.grounded=false;
+        }
+        feet.z=std::clamp(z,-20000.0f,20000.0f);
+        if(validPosition(feet))p.position=feet;
+        if(distanceSquared(old,p.position)>1e-8f)moved.emplace_back(p.id,p.generation);
+    }
+    // Emit through the existing Pawn/Lua position bridge after iterating World.
+    for(const auto& [id,generation]:moved){
+        auto* p=getById(id);
+        if(p&&p->generation==generation)emit({EventType::Position,id,p->name,p->position,{}});
+    }
+}
+std::string World::motionSnapshot(unsigned id)const {
+    const auto* viewer=getById(id);
+    if(!viewer||!physics_.enabled)return "ME1 ERR MOTION_DISABLED";
+    std::vector<std::pair<float,const Player*>> peers;
+    for(const auto& [peer,p]:players_){
+        if(p.id==id||p.dimension!=viewer->dimension||(p.token.empty()&&!p.legacySpawned))continue;
+        const float d=distanceSquared(p.position,viewer->position);
+        if(d<=static_cast<float>(streamDistance_*streamDistance_))peers.emplace_back(d,&p);
+    }
+    std::sort(peers.begin(),peers.end(),[](auto a,auto b){return a.first==b.first?a.second->id<b.second->id:a.first<b.first;});
+    const auto count=std::min<std::size_t>(11,peers.size());
+    std::ostringstream out;out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(3);
+    out<<"ME1 MOTION "<<motionTick_<<' '<<viewer->dimension.world<<' '<<viewer->dimension.interior<<' '<<(count+1);
+    auto row=[&](const Player& p){
+        unsigned flags=(p.motion.grounded?1u:0u)|(p.game.alive?2u:0u)|(p.game.controllable?4u:0u)|(p.vehicleId?8u:0u);
+        out<<"\nP "<<p.id<<' '<<p.generation<<' '<<p.position.x<<' '<<p.position.y<<' '<<p.position.z<<' '<<p.game.angle<<' '<<flags;
+    };
+    row(*viewer);
+    for(std::size_t i=0;i<count;++i)row(*peers[i].second);
+    return out.str();
 }
 bool World::text(unsigned id,const std::string& message){
     return dispatchChat(id,message,ChatMode::Normal);
@@ -150,7 +283,7 @@ bool World::exitVehicle(unsigned id,bool notify){
         for(auto& passenger:v->passengers)if(passenger==static_cast<int>(id))passenger=-1;
         if(!v->occupied()){v->vacantSince=Clock::now();v->awaitingRespawn=v->respawnDelay>=0;}
     }
-    p->vehicleId=0;p->vehicleSeat=-1;
+    p->vehicleId=0;p->vehicleSeat=-1;p->motion={};
     if(notify)emit({EventType::ExitVehicle,p->id,p->name,p->position,{},vehicleId});
     return true;
 }
@@ -160,7 +293,7 @@ bool World::enterVehicle(unsigned id,unsigned vid,bool fromClient,unsigned seat)
     if(fromClient&&(v->params[3]==1||distanceSquared(p->position,v->position)>25.0f))return false;
     int& occupant=seat==0?v->driver:v->passengers[seat-1];
     if(occupant!=-1)return false;
-    p->vehicleId=vid;p->vehicleSeat=static_cast<int>(seat);occupant=static_cast<int>(id);v->awaitingRespawn=false;p->position=v->position;
+    p->motion={};p->vehicleId=vid;p->vehicleSeat=static_cast<int>(seat);occupant=static_cast<int>(id);v->awaitingRespawn=false;p->position=v->position;
     if(seat==0)v->lastPositionAt={};
     if(fromClient)emit({EventType::EnterVehicle,p->id,p->name,p->position,{},vid,0,seat>0?1u:0u});
     return true;
@@ -196,11 +329,11 @@ bool World::destroyVehicle(unsigned id){
 }
 bool World::setPlayerWorld(unsigned id,unsigned value){
     auto* p=getById(id);if(!p||!validDimension({value,p->dimension.interior}))return false;
-    if(p->dimension.world!=value){exitVehicle(id,false);p->dimension.world=value;++p->dimensionRevision;}return true;
+    if(p->dimension.world!=value){exitVehicle(id,false);p->dimension.world=value;p->motion={};++p->dimensionRevision;}return true;
 }
 bool World::setPlayerInterior(unsigned id,unsigned value){
     auto* p=getById(id);if(!p||!validDimension({p->dimension.world,value}))return false;
-    if(p->dimension.interior!=value){exitVehicle(id,false);p->dimension.interior=value;++p->dimensionRevision;}return true;
+    if(p->dimension.interior!=value){exitVehicle(id,false);p->dimension.interior=value;p->motion={};++p->dimensionRevision;}return true;
 }
 bool World::setVehicleWorld(unsigned id,unsigned value){
     auto* v=entities_.vehicle(id);if(!v||!validDimension({value,v->dimension.interior}))return false;

@@ -6,6 +6,7 @@
 #include "engine/timers.hpp"
 #include "engine/gameplay.hpp"
 #include "engine/storage.hpp"
+#include "engine/physics.hpp"
 #include <chrono>
 #include <functional>
 #include <string>
@@ -16,6 +17,7 @@ struct Player {
     unsigned id=0;
     std::string name, token;
     Position position;
+    MotionInput motion{};
     Clock::time_point seen;
     Dimension dimension{};
     unsigned vehicleId=0;
@@ -29,8 +31,8 @@ struct Player {
 };
 class World {
 public:
-    explicit World(unsigned capacity,unsigned streamDistance=300,unsigned chatRadius=20,bool chatAutoBroadcast=true,bool rpChatCommands=true)
-        :capacity_(capacity),streamDistance_(streamDistance),chatRadius_(chatRadius),chatAutoBroadcast_(chatAutoBroadcast),rpChatCommands_(rpChatCommands),playersById_(capacity,nullptr){}
+    explicit World(unsigned capacity,unsigned streamDistance=300,unsigned chatRadius=20,bool chatAutoBroadcast=true,bool rpChatCommands=true,PhysicsSettings physics={})
+        :capacity_(capacity),streamDistance_(streamDistance),chatRadius_(chatRadius),chatAutoBroadcast_(chatAutoBroadcast),rpChatCommands_(rpChatCommands),physics_(std::move(physics)),dynamic_(physics_.enabled?65535u:20000u),playersById_(capacity,nullptr){}
     using Listener=std::function<void(const PlayerEvent&)>;
     void setListener(Listener listener){listener_=std::move(listener);}
     using SpawnRequestListener=std::function<bool(unsigned)>;
@@ -95,6 +97,11 @@ public:
     bool destroyVehicle(unsigned id);
     bool respawnVehicle(unsigned id);
     void tickVehicles(Clock::time_point now);
+    void tickPhysics(Clock::time_point now,float dt);
+    bool physicsEnabled()const{return physics_.enabled;}
+    float physicsFloor()const{return physics_.floorZ;}
+    bool acceptMotion(unsigned id,int x,int y,unsigned jump,Clock::time_point now);
+    std::string motionSnapshot(unsigned id)const;
     void tickStreamer();
     void tickLegacyCheckpoints();
     bool setCheckpoint(unsigned id,Position position,float radius);
@@ -132,6 +139,8 @@ private:
     void emit(PlayerEvent event){if(listener_)listener_(event);}
     unsigned capacity_,streamDistance_,chatRadius_;
     bool chatAutoBroadcast_,rpChatCommands_;
+    PhysicsSettings physics_;
+    std::uint64_t motionTick_=0;
     enum class ChatMode { Normal, Whisper, Shout, Action, Description };
     bool dispatchChat(unsigned id,const std::string& text,ChatMode mode);
     void distributeChat(unsigned id,const std::string& text,ChatMode mode);
