@@ -43,7 +43,12 @@ def package(server,output):
                     print(line,end="",flush=True)
                     if "[core] Ready." in line:break
                 else:raise RuntimeError("Server not ready")
-                subprocess.run([str(exe),"--smoke-test",str(report),"--port",str(port)],check=True,timeout=50,cwd=work)
+                try:
+                    subprocess.run([str(exe),"--smoke-test",str(report),"--port",str(port)],check=True,timeout=50,cwd=work)
+                except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+                    error=report.with_suffix(".error.txt")
+                    if error.is_file():print(error.read_text(encoding="utf-8"),flush=True)
+                    raise
                 result=json.loads(report.read_text(encoding="utf-8"))
                 assert result["version"]=="0.3.0" and result["custom_models"]>=3 and all(result[k] is True for k in ("connection","scene","movement","chat","gui","roleplay","render3d","second_scene","authoritative","jump","teleport_rejected"))
                 print("NL-MP WINDOWS SMOKE:",json.dumps(result),flush=True)

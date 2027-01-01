@@ -318,7 +318,7 @@ def smoke(path,port,name,gui=True):
     if gui:
         import tkinter as tk
         root=tk.Tk();root.withdraw();make_app(root);root.update_idletasks();root.update()
-        test_canvas=tk.Canvas(root,width=900,height=500);test_canvas.pack();root.update_idletasks()
+        test_canvas=tk.Canvas(root,width=900,height=500);test_canvas.grid(row=2,column=0);root.update_idletasks()
         # Verify Tk actually accepts the generated geometry.
         test_canvas.configure(width=900,height=500)
         for _,coords,color in polygons:test_canvas.create_polygon(*coords,fill=color,outline="")
@@ -334,7 +334,15 @@ if __name__=="__main__":
     parser.add_argument("--name",default="NLMP_Smoke")
     parser.add_argument("--no-gui",action="store_true")
     args=parser.parse_args()
-    if args.smoke_test:smoke(args.smoke_test,args.port,args.name,not args.no_gui)
+    if args.smoke_test:
+        try:
+            smoke(args.smoke_test,args.port,args.name,not args.no_gui)
+        except Exception:
+            # Windowed bootloaders can display a modal traceback and hang CI.
+            # Write the actual failure and exit; never turn failures into passes.
+            import traceback
+            args.smoke_test.with_suffix(".error.txt").write_text(traceback.format_exc(),encoding="utf-8")
+            raise SystemExit(1)
     else:
         import tkinter as tk
         root=tk.Tk();make_app(root);root.mainloop()
