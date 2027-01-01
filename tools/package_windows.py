@@ -69,7 +69,7 @@ def package(root: Path, build: Path, bin_dir: Path, output: Path,
         shutil.copytree(root / "sdk", stage / "sdk")
         (stage / "gamemodes").mkdir()
         # Explicit demo allowlist: never sweep arbitrary user gamemodes into a release.
-        for name in ("demo", "compat_demo", "nexus_demo"):
+        for name in ("demo", "compat_demo", "nexus_demo", "nlmp_scene_demo"):
             shutil.copy2(root / "gamemodes" / f"{name}.pwn", stage / "gamemodes")
             shutil.copy2(build / "gamemodes" / f"{name}.amx", stage / "gamemodes")
         for name in ("demo.lua", "observer.lua"):
@@ -78,9 +78,9 @@ def package(root: Path, build: Path, bin_dir: Path, output: Path,
         for directory in ("configs", "data", "licenses"):
             (stage / directory).mkdir()
         (stage / "data/.keep").touch()
-        for name in ("pawn-portable.cfg", "nexus-demo.cfg", "compat-demo.cfg", "lua-demo.cfg"):
+        for name in ("pawn-portable.cfg", "nexus-demo.cfg", "compat-demo.cfg", "lua-demo.cfg", "nlmp-scene.cfg"):
             shutil.copy2(root / "configs" / name, stage / "configs")
-        for name in ("start-windows.bat", "README.md", "INICIO_RAPIDO.md"):
+        for name in ("start-windows.bat", "start-nlmp-windows.bat", "README.md", "INICIO_RAPIDO.md"):
             shutil.copy2(root / name, stage)
         for name in ("pawn", "lua", "sqlite"):
             for src in (root / "third_party" / name).glob("*"):

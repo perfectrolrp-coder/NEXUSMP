@@ -26,7 +26,9 @@ build/sample-plugin.so: plugins/sample.cpp include/engine/plugin.h
 build/pawncc: $(PAWNCC_SRC) $(PAWN_HDR)
 	mkdir -p build
 	$(CC) $(CFLAGS) $(PAWN_DEFS) $(PAWN_INCLUDES) -DNO_MAIN -DENABLE_BINRELOC $(PAWNCC_SRC) -pthread -lm -o $@
-demo: gamemodes/demo.amx gamemodes/compat_demo.amx gamemodes/nexus_demo.amx
+demo: gamemodes/demo.amx gamemodes/compat_demo.amx gamemodes/nexus_demo.amx gamemodes/nlmp_scene_demo.amx
+gamemodes/nlmp_scene_demo.amx: gamemodes/nlmp_scene_demo.pwn build/pawncc sdk/pawn/include/engine.inc
+	./build/pawncc gamemodes/nlmp_scene_demo.pwn -isdk/pawn/include -ithird_party/pawn/include -psdk/pawn/include/engine_prefix.inc -d1 -O2 -ogamemodes/nlmp_scene_demo.amx
 gamemodes/nexus_demo.amx: gamemodes/nexus_demo.pwn build/pawncc $(wildcard sdk/pawn/include/*.inc)
 	./build/pawncc gamemodes/nexus_demo.pwn -isdk/pawn/include -ithird_party/pawn/include -psdk/pawn/include/engine_prefix.inc -d1 -O2 -ogamemodes/nexus_demo.amx
 gamemodes/demo.amx: gamemodes/demo.pwn build/pawncc sdk/pawn/include/engine.inc sdk/pawn/include/engine_prefix.inc third_party/pawn/include/float.inc
@@ -54,6 +56,7 @@ test: all build/entity-unit build/scene-cache-unit build/spatial-index-unit
 	python3 tests/legacy_init_integration.py build/engine-server build/pawncc
 	python3 tests/legacy_spawn_integration.py build/engine-server build/pawncc
 	python3 tests/legacy_chat_integration.py build/engine-server build/pawncc
+	python3 tests/render3d_unit.py
 	python3 tests/nlmp_integration.py build/engine-server build/pawncc
 	python3 tests/lua_integration.py build/engine-server || test $$? -eq 77
 	python3 tests/pawn_integration.py build/engine-server build/pawncc

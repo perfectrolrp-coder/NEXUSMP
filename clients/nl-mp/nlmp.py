@@ -2,14 +2,16 @@
 """NL-MP original native diagnostic desktop client."""
 import argparse
 import json
+import math
 from pathlib import Path
 import queue
 import threading
 import time
 from session import ClientSession, ProtocolError, SessionLost
 from scene_wire import SceneError
+from render3d import Catalog, build_frame, draw as draw_3d
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 BG, PANEL, TXT, MUTED, CYAN = "#10151e", "#192331", "#e7eef7", "#9badc1", "#53d8ce"
 
 def worker(host, port, name, actions, events, stop):
@@ -27,7 +29,8 @@ def worker(host, port, name, actions, events, stop):
                 try:
                     if action == "move":
                         session.move(*arg)
-                        next_scene = 0
+                        # A capture is limited to one per second by the server.
+                        # Keep its independent cadence even when moving.
                     elif action == "text":
                         session.send_text(arg)
                         next_ui = 0
@@ -46,7 +49,11 @@ def worker(host, port, name, actions, events, stop):
                     events.put(("scene",scene))
                 except SceneError:
                     events.put(("notice","Escena incompleta; se actualizará."))
-                next_scene = time.monotonic() + .8
+                except ProtocolError as exc:
+                    if isinstance(exc, SessionLost) or str(exc) not in ("SCENE_RATE","SCENE_STALE","SCENE_BUSY","SCENE_TOO_LARGE"):
+                        raise
+                    events.put(("notice","Escena temporalmente no disponible."))
+                next_scene = time.monotonic() + 1.15
     except Exception as exc:
         events.put(("notice",str(exc)))
     finally:
@@ -94,14 +101,19 @@ def make_app(root):
     main.columnconfigure(0,weight=3);main.columnconfigure(1,weight=2)
     main.rowconfigure(1,weight=3);main.rowconfigure(3,weight=1)
     status=tk.StringVar(value="Sin conexión")
-    ttk.Label(main,textvariable=status,foreground=CYAN).grid(row=0,column=0,columnspan=2,sticky="w",pady=(0,8))
+    ttk.Label(main,textvariable=status,foreground=CYAN).grid(row=0,column=0,sticky="w",pady=(0,8))
+    toolbar=ttk.Frame(main);toolbar.grid(row=0,column=1,sticky="e",pady=(0,8))
+    mode=tk.StringVar(value="3D")
+    toggle=ttk.Button(toolbar,text="Vista 2D");toggle.pack(side="left",padx=4)
+    orbit_left=ttk.Button(toolbar,text="Girar ←");orbit_left.pack(side="left",padx=4)
+    orbit_right=ttk.Button(toolbar,text="Girar →");orbit_right.pack(side="left",padx=4)
     canvas=tk.Canvas(main,bg="#111d28",highlightthickness=1,highlightbackground="#304253",takefocus=True)
     canvas.grid(row=1,column=0,sticky="nsew",padx=(0,12))
     tree=ttk.Treeview(main,columns=("kind","id","model"),show="headings",height=7)
     for col,title,width in (("kind","Entidad",85),("id","ID",48),("model","Nombre/modelo",125)):
         tree.heading(col,text=title);tree.column(col,width=width,stretch=True)
     tree.grid(row=1,column=1,sticky="nsew")
-    info=tk.StringVar(value="Vista 2D de diagnóstico • WASD sobre el mapa • sin colisiones")
+    info=tk.StringVar(value="Vista 3D de prueba • WASD / Q-E para girar • terreno visual sin colisiones")
     ttk.Label(main,textvariable=info,foreground=MUTED).grid(row=2,column=0,columnspan=2,sticky="w",pady=8)
     chat=tk.Text(main,bg=PANEL,fg=TXT,font=("Segoe UI",10),wrap="word",state="disabled",height=7,relief="flat",padx=10,pady=8)
     chat.grid(row=3,column=0,columnspan=2,sticky="nsew")
@@ -109,6 +121,7 @@ def make_app(root):
     line=ttk.Entry(bar,state="disabled");line.grid(row=0,column=0,sticky="ew")
     send=ttk.Button(bar,text="Enviar",state="disabled");send.grid(row=0,column=1,padx=(8,0))
     events=queue.Queue(); actions=queue.Queue(maxsize=8); stop=None; thread=None; self_id=None; last_scene=None
+    yaw=0.0; distance=10.0; catalog=Catalog()
     def add(value,color=0x9badc1ff):
         tag=f"c{color:08x}"
         chat.configure(state="normal")
@@ -131,36 +144,40 @@ def make_app(root):
         if scene is not None:last_scene=scene
         canvas.delete("all")
         w,h=max(10,canvas.winfo_width()),max(10,canvas.winfo_height())
-        cx,cy=w/2,h/2
-        scale=max(.25,min(w,h)/400)
-        for n in range(-10,11):
-            x=cx+n*20*scale;y=cy+n*20*scale
-            canvas.create_line(x,0,x,h,fill="#233544");canvas.create_line(0,y,w,y,fill="#233544")
         if not last_scene or self_id is None:
-            canvas.create_text(cx,cy,text="Conecta a NEXUS-MP",fill=MUTED,font=("Segoe UI",15))
+            canvas.configure(bg="#111d28")
+            canvas.create_text(w/2,h/2,text="Conecta a NEXUS-MP",fill=MUTED,font=("Segoe UI",15))
             return
         rows=last_scene.rows
         player=next((r for r in rows if r[0]=="P" and int(r[1])==self_id),None)
         if not player:return
         px,py,pz=map(float,player[4:7])
-        canvas.create_text(12,12,anchor="nw",text="ESCENA / POSICIÓN REAL",fill=MUTED)
-        canvas.create_oval(cx-20*scale,cy-20*scale,cx+20*scale,cy+20*scale,outline="#435d69",dash=(3,4))
-        for r in rows:
-            kind=r[0]; idx={"P":4,"V":3,"O":3,"D":6}[kind]
-            x,y=map(float,r[idx:idx+2]);sx=cx+(x-px)*scale;sy=cy-(y-py)*scale
-            if not 0<=sx<=w or not 0<=sy<=h:continue
-            color={"P":"#73a6fa","V":"#76c98d","O":"#e0b85e","D":"#bd9cf0"}[kind]
-            own=kind=="P" and int(r[1])==self_id
-            if own:color=CYAN
-            size=6 if own else 4
-            if kind=="P":canvas.create_oval(sx-size,sy-size,sx+size,sy+size,fill=color,outline="")
-            else:canvas.create_rectangle(sx-size,sy-size,sx+size,sy+size,fill=color,outline="")
-            if kind=="P":canvas.create_text(sx,sy-11,text=r[3],fill=color,anchor="s")
+        if mode.get()=="3D":
+            draw_3d(canvas,last_scene,self_id,yaw,distance,catalog)
+        else:
+            canvas.configure(bg="#111d28")
+            cx,cy=w/2,h/2
+            scale=max(.25,min(w,h)/400)
+            for n in range(-10,11):
+                x=cx+n*20*scale;y=cy+n*20*scale
+                canvas.create_line(x,0,x,h,fill="#233544");canvas.create_line(0,y,w,y,fill="#233544")
+            canvas.create_text(12,12,anchor="nw",text="MAPA 2D / POSICIÓN REAL",fill=MUTED)
+            for r in rows:
+                kind=r[0]; idx={"P":4,"V":3,"O":3,"D":6}[kind]
+                x,y=map(float,r[idx:idx+2]);sx=cx+(x-px)*scale;sy=cy-(y-py)*scale
+                if not 0<=sx<=w or not 0<=sy<=h:continue
+                color={"P":"#73a6fa","V":"#76c98d","O":"#e0b85e","D":"#bd9cf0"}[kind]
+                own=kind=="P" and int(r[1])==self_id
+                if own:color=CYAN
+                size=6 if own else 4
+                if kind=="P":canvas.create_oval(sx-size,sy-size,sx+size,sy+size,fill=color,outline="")
+                else:canvas.create_rectangle(sx-size,sy-size,sx+size,sy+size,fill=color,outline="")
+                if kind=="P":canvas.create_text(sx,sy-11,text=r[3],fill=color,anchor="s")
         if scene is not None:
             for item in tree.get_children():tree.delete(item)
             for r in rows[:500]:
                 tree.insert("","end",values=({"P":"Jugador","V":"Vehículo","O":"Objeto","D":"Dinámico"}[r[0]],r[1],r[3] if r[0] in ("P","D") else r[2]))
-            info.set(f"X {px:.2f}   Y {py:.2f}   Z {pz:.2f}   |   Mundo {last_scene.world} / Interior {last_scene.interior}   |   {len(rows)} entidades • WASD")
+            info.set(f"X {px:.2f}   Y {py:.2f}   Z {pz:.2f}   |   Mundo {last_scene.world} / Interior {last_scene.interior}   |   {len(rows)} entidades • WASD / Q-E")
     def begin():
         nonlocal thread,stop,actions
         if thread and thread.is_alive():return
@@ -183,7 +200,7 @@ def make_app(root):
                 elif event=="disconnected":
                     self_id=None;last_scene=None;draw();status.set("Sin conexión")
                     for item in tree.get_children():tree.delete(item)
-                    info.set("Vista 2D de diagnóstico • WASD sobre el mapa • sin colisiones")
+                    info.set("Vista 3D de prueba • WASD / Q-E para girar • terreno visual sin colisiones")
                     connect.configure(state="normal");disconnect.configure(state="disabled");line.configure(state="disabled");send.configure(state="disabled")
                 elif event=="scene":draw(value)
                 elif event=="chat":add(*value)
@@ -199,8 +216,29 @@ def make_app(root):
     connect.configure(command=begin);disconnect.configure(command=leave);send.configure(command=transmit)
     line.bind("<Return>",transmit);canvas.bind("<Configure>",lambda e:draw())
     canvas.bind("<Button-1>",lambda e:canvas.focus_set())
+    def rotate_camera(delta):
+        nonlocal yaw
+        yaw=(yaw+delta)%360;draw();canvas.focus_set()
+    def zoom(delta):
+        nonlocal distance
+        distance=max(4,min(26,distance+delta));draw()
+    def swap():
+        mode.set("2D" if mode.get()=="3D" else "3D")
+        toggle.configure(text="Vista 3D" if mode.get()=="2D" else "Vista 2D")
+        draw();canvas.focus_set()
+    def walk(dx,dy):
+        a=math.radians(yaw if mode.get()=="3D" else 0)
+        post("move",(dx*math.cos(a)-dy*math.sin(a),dx*math.sin(a)+dy*math.cos(a)))
+    toggle.configure(command=swap)
+    orbit_left.configure(command=lambda:rotate_camera(-15))
+    orbit_right.configure(command=lambda:rotate_camera(15))
     for key,delta in {"w":(0,1.5),"s":(0,-1.5),"a":(-1.5,0),"d":(1.5,0),"Up":(0,1.5),"Down":(0,-1.5),"Left":(-1.5,0),"Right":(1.5,0)}.items():
-        canvas.bind(f"<KeyPress-{key}>",lambda e,d=delta:post("move",d))
+        canvas.bind(f"<KeyPress-{key}>",lambda e,d=delta:walk(*d))
+    canvas.bind("<KeyPress-q>",lambda e:rotate_camera(-15))
+    canvas.bind("<KeyPress-e>",lambda e:rotate_camera(15))
+    canvas.bind("<MouseWheel>",lambda e:zoom(-1 if e.delta>0 else 1))
+    canvas.bind("<Button-4>",lambda e:zoom(-1))
+    canvas.bind("<Button-5>",lambda e:zoom(1))
     root.protocol("WM_DELETE_WINDOW",close);root.after(60,poll)
     draw()
 
@@ -217,10 +255,26 @@ def smoke(path,port,name,gui=True):
         s.send_text("NL-MP smoke")
         assert any(m[1]==name+": NL-MP smoke" for m in s.messages())
         report["chat"]=True
+        s.send_text("/me prueba")
+        assert any(m[1]=="* "+name+" prueba" for m in s.messages())
+        report["roleplay"]=True
+        time.sleep(1.2)
+        scene=s.scene()
+        polygons,labels,stats=build_frame(scene,s.player_id,900,500)
+        assert stats["entities"]>=1 and stats["polygons"]>10 and polygons
+        assert all(math.isfinite(x) for _,coords,_ in polygons for x in coords)
+        report.update(render3d=True,polygons=stats["polygons"],custom_models=stats["custom"],second_scene=True)
+        player_id=s.player_id
     finally:s.close()
     if gui:
         import tkinter as tk
-        root=tk.Tk();root.withdraw();make_app(root);root.update_idletasks();root.update();root.destroy()
+        root=tk.Tk();root.withdraw();make_app(root);root.update_idletasks();root.update()
+        test_canvas=tk.Canvas(root,width=900,height=500);test_canvas.pack();root.update_idletasks()
+        # Verify Tk actually accepts the generated geometry.
+        test_canvas.configure(width=900,height=500)
+        for _,coords,color in polygons:test_canvas.create_polygon(*coords,fill=color,outline="")
+        assert len(test_canvas.find_all())==len(polygons)
+        root.destroy()
         report["gui"]=True
     Path(path).write_text(json.dumps(report,indent=2),encoding="utf-8")
 

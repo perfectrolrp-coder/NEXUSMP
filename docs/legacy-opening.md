@@ -215,3 +215,7 @@ Interfaz pública de referencia: [lista de RPC SA-MP](https://github.com/brunoo1
 ## RC26: chat por proximidad
 
 El chat normal de ambas familias de transporte usa el mismo filtro World: radio configurable (20 unidades), distancia 3D, mismo mundo virtual e interior, atenuación de color. El callback Pawn/Lua puede vetar difusión; `chat_auto_broadcast=false` permite reemplazarla desde el gamemode. `SendClientMessageToAll` no se vuelve local. La replicación gráfica legacy continúa pendiente.
+
+## RC27: modos de rol
+
+Los comandos reservados /w, /susurrar, /s, /gritar, /me y /do usan la misma distribución local que NL-MP. OnPlayerText recibe el cuerpo sin prefijo y puede vetarlo. Conserva OnPlayerCommandText para otros comandos; configura rp_chat_commands=false o chat_auto_broadcast=false para que el gamemode gestione todos sus comandos. No se incorpora replicación saliente de modelos/avatares legacy.

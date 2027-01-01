@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.0.0-rc27 — canales RP y NL-MP 0.2.0
+
+- /w, /susurrar, /s, /gritar, /me y /do, con alcance relativo configurable, misma dimensión, moderación Pawn/Lua y atenuación de color. Opt-out para gamemodes propios.
+- SCENE excluye jugadores legacy todavía no spawneados.
+- NL-MP: renderer 3D software, cámara orbital, carga OBJ local por ID, mallas originales, representaciones abstractas de otros jugadores y vehículos, escena Pawn de prueba independiente.
+- Cadencia de capturas corregida: no reinicia sesión ante SCENE_RATE, actualización cada 1.15 s.
+
 ## 1.0.0-rc26 — chat RP por proximidad / NL-MP 0.1.0
 
 - Chat normal de cliente nativo y legacy mediante una regla compartida de distancia 3D, dimensión, spawn legacy y color atenuado.

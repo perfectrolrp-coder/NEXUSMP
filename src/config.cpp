@@ -32,6 +32,10 @@ Config Config::load(const std::string& path) {
             if(v!="true"&&v!="false")throw std::runtime_error("chat_auto_broadcast must be true or false");
             c.chatAutoBroadcast=v=="true";
         }
+        else if(k=="rp_chat_commands"){
+            if(v!="true"&&v!="false")throw std::runtime_error("rp_chat_commands must be true or false");
+            c.rpChatCommands=v=="true";
+        }
         else if(k=="hostname") c.hostname=v;
         else if(k=="gamemode") c.gamemode=v;
         else if(k=="language") c.language=v;

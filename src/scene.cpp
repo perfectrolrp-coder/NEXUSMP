@@ -32,7 +32,7 @@ bool SceneCache::capture(const Player& me,Snapshot& s)const{
         return d==me.dimension&&distanceSquared(me.position,p)<=static_cast<float>(range*range);
     };
     std::vector<const Player*> players;
-    for(const auto& [peer,p]:world_.players())if(inRange(p.dimension,p.position))players.push_back(&p);
+    for(const auto& [peer,p]:world_.players())if((!p.token.empty()||p.legacySpawned)&&inRange(p.dimension,p.position))players.push_back(&p);
     std::sort(players.begin(),players.end(),[](const Player* a,const Player* b){return a->id<b->id;});
     for(auto* p:players){
         const auto& g=p->game;

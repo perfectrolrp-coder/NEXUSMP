@@ -107,10 +107,11 @@ bool World::legacyChat(unsigned id,std::uint64_t generation,const std::string& t
     auto* p=getById(id);
     if(!p||p->generation!=generation||!p->token.empty()||!p->legacySpawned||!validText(text,120)||
        (isCommand&&text.front()!='/'))return false;
+    if(isCommand&&roleplayCommand(id,text))return true;
     if(!legacyChatListener_)return !isCommand;
     return legacyChatListener_({isCommand?EventType::Command:EventType::Text,id,p->name,p->position,text});
 }
-bool World::command(unsigned id,const std::string& cmd){auto* p=getById(id);if(!p||!validText(cmd,120)||cmd.front()!='/')return false;emit({EventType::Command,id,p->name,p->position,cmd});return true;}
+bool World::command(unsigned id,const std::string& cmd){auto* p=getById(id);if(!p||!validText(cmd,120)||cmd.front()!='/')return false;if(roleplayCommand(id,cmd))return true;emit({EventType::Command,id,p->name,p->position,cmd});return true;}
 bool World::message(unsigned id,const std::string& text,std::optional<unsigned> color){
     auto* p=getById(id);if(!p||!validText(text,200))return false;auto& g=p->game;if(g.messageSerial==std::numeric_limits<unsigned>::max())return false;
     if(g.messages.size()>=32)g.messages.pop_front();

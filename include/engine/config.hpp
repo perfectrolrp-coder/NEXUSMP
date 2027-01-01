@@ -15,7 +15,7 @@ struct Config {
     std::string luaLibrary;
     std::string pawnScript;
     std::string storagePath,storageLibrary;
-    bool combat=false,dualScripting=false,mysqlEnabled=false,allowRemoteDevelopment=false,chatAutoBroadcast=true;
+    bool combat=false,dualScripting=false,mysqlEnabled=false,allowRemoteDevelopment=false,chatAutoBroadcast=true,rpChatCommands=true;
     std::string mysqlLibrary;
     static Config load(const std::string& path);
 };

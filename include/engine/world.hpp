@@ -29,8 +29,8 @@ struct Player {
 };
 class World {
 public:
-    explicit World(unsigned capacity,unsigned streamDistance=300,unsigned chatRadius=20,bool chatAutoBroadcast=true)
-        :capacity_(capacity),streamDistance_(streamDistance),chatRadius_(chatRadius),chatAutoBroadcast_(chatAutoBroadcast),playersById_(capacity,nullptr){}
+    explicit World(unsigned capacity,unsigned streamDistance=300,unsigned chatRadius=20,bool chatAutoBroadcast=true,bool rpChatCommands=true)
+        :capacity_(capacity),streamDistance_(streamDistance),chatRadius_(chatRadius),chatAutoBroadcast_(chatAutoBroadcast),rpChatCommands_(rpChatCommands),playersById_(capacity,nullptr){}
     using Listener=std::function<void(const PlayerEvent&)>;
     void setListener(Listener listener){listener_=std::move(listener);}
     using SpawnRequestListener=std::function<bool(unsigned)>;
@@ -131,7 +131,11 @@ public:
 private:
     void emit(PlayerEvent event){if(listener_)listener_(event);}
     unsigned capacity_,streamDistance_,chatRadius_;
-    bool chatAutoBroadcast_;
+    bool chatAutoBroadcast_,rpChatCommands_;
+    enum class ChatMode { Normal, Whisper, Shout, Action, Description };
+    bool dispatchChat(unsigned id,const std::string& text,ChatMode mode);
+    void distributeChat(unsigned id,const std::string& text,ChatMode mode);
+    bool roleplayCommand(unsigned id,const std::string& command);
     std::uint64_t nextPlayerGeneration_=1;
     EntityStore entities_;
     DynamicStore dynamic_;

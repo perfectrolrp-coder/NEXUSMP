@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -26,12 +27,15 @@ def package(server,output):
         dist=work/"dist"
         subprocess.run([sys.executable,"-m","PyInstaller","--noconfirm","--clean","--onefile","--windowed",
                         "--name","NL-MP","--distpath",str(dist),"--workpath",str(work/"build"),
-                        "--specpath",str(work),str(HERE/"nlmp.py")],check=True,timeout=300,cwd=HERE)
+                        "--specpath",str(work),"--add-data",str(HERE/"models")+os.pathsep+"models",str(HERE/"nlmp.py")],check=True,timeout=300,cwd=HERE)
         exe=dist/"NL-MP.exe"
         inspect_pe(exe)
         with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:
             probe.bind(("127.0.0.1",0));port=probe.getsockname()[1]
-        cfg=work/"server.cfg";cfg.write_text(f"bind=127.0.0.1\nport={port}\ntimeout_seconds=30\nchat_radius=20\n")
+        amx=work/"nlmp_scene_demo.amx"
+        cc=server.parent/"pawncc.exe";inspect_pe(cc)
+        subprocess.run([str(cc),str(ROOT/"gamemodes/nlmp_scene_demo.pwn"),"-i"+str(ROOT/"sdk/pawn/include"),"-i"+str(ROOT/"third_party/pawn/include"),"-p"+str(ROOT/"sdk/pawn/include/engine_prefix.inc"),"-d1","-O2","-o"+str(amx)],check=True,timeout=30)
+        cfg=work/"server.cfg";cfg.write_text(f"bind=127.0.0.1\nport={port}\ntimeout_seconds=30\nchat_radius=20\npawn_script={amx}\n")
         report=work/"smoke.json"
         with subprocess.Popen([str(server),"--config",str(cfg),"--duration","75"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,cwd=work) as process:
             try:
@@ -41,7 +45,7 @@ def package(server,output):
                 else:raise RuntimeError("Server not ready")
                 subprocess.run([str(exe),"--smoke-test",str(report),"--port",str(port)],check=True,timeout=50,cwd=work)
                 result=json.loads(report.read_text(encoding="utf-8"))
-                assert result["version"]=="0.1.0" and all(result[k] is True for k in ("connection","scene","movement","chat","gui"))
+                assert result["version"]=="0.2.0" and result["custom_models"]>=3 and all(result[k] is True for k in ("connection","scene","movement","chat","gui","roleplay","render3d","second_scene"))
                 print("NL-MP WINDOWS SMOKE:",json.dumps(result),flush=True)
             finally:
                 process.terminate()
@@ -50,6 +54,7 @@ def package(server,output):
         stage=work/"NL-MP";stage.mkdir()
         shutil.copy2(exe,stage/exe.name);shutil.copy2(HERE/"README.md",stage/"README.md")
         shutil.copy2(report,stage/"smoke.json")
+        shutil.copytree(HERE/"models",stage/"models")
         licenses=stage/"licenses";licenses.mkdir()
         base=Path(sys.base_prefix)
         for candidate in (base/"LICENSE.txt",base/"LICENSE"):
@@ -61,7 +66,7 @@ def package(server,output):
                 if src.is_file():shutil.copy2(src,licenses/("PyInstaller-"+file.name))
         for candidate in (base/"tcl").rglob("license.terms"):
             shutil.copy2(candidate,licenses/(candidate.parent.name+"-license.terms"))
-        manifest={"version":"0.1.0","architecture":"x86_64 PE32+","smoke_test":result,
+        manifest={"version":"0.2.0","architecture":"x86_64 PE32+","smoke_test":result,
                   "files":{str(p.relative_to(stage)).replace("\\","/"):hashlib.sha256(p.read_bytes()).hexdigest() for p in stage.rglob("*") if p.is_file()}}
         (stage/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
         with zipfile.ZipFile(output,"w",zipfile.ZIP_DEFLATED) as z:

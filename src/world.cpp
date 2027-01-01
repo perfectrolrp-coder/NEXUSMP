@@ -76,31 +76,66 @@ bool World::setPosition(unsigned id,Position pos,bool notify){
     return true;
 }
 bool World::text(unsigned id,const std::string& message){
+    return dispatchChat(id,message,ChatMode::Normal);
+}
+bool World::dispatchChat(unsigned id,const std::string& text,ChatMode mode){
     auto* p=getById(id);
-    if(!p||!validText(message,120)||message.find_first_not_of(' ')==std::string::npos||
+    if(!p||!validText(text,120)||text.find_first_not_of(' ')==std::string::npos||
        (p->token.empty()&&!p->legacySpawned))return false;
-    const PlayerEvent event{EventType::Text,p->id,p->name,p->position,message};
+    const PlayerEvent event{EventType::Text,p->id,p->name,p->position,text};
     const auto generation=p->generation;
     bool allowed=true;
     if(legacyChatListener_)allowed=legacyChatListener_(event);
     else emit(event);
     p=getById(id);
-    if(allowed&&p&&p->generation==generation)broadcastLocalChat(id,message);
+    if(allowed&&p&&p->generation==generation)distributeChat(id,text,mode);
+    return true;
+}
+bool World::roleplayCommand(unsigned id,const std::string& command){
+    if(!chatAutoBroadcast_||!rpChatCommands_)return false;
+    auto end=command.find(' ');
+    const auto verb=lower(command.substr(0,end));
+    ChatMode mode;
+    if(verb=="/w"||verb=="/susurrar")mode=ChatMode::Whisper;
+    else if(verb=="/s"||verb=="/gritar")mode=ChatMode::Shout;
+    else if(verb=="/me")mode=ChatMode::Action;
+    else if(verb=="/do")mode=ChatMode::Description;
+    else return false;
+    auto start=end==std::string::npos?end:command.find_first_not_of(' ',end);
+    if(start==std::string::npos){
+        message(id,"Uso: "+verb+" [texto]",0xe6ac6aff);
+        return true;
+    }
+    // Reserved RP commands, only if explicitly enabled. Moderation receives
+    // the message body via OnPlayerText (same veto as ordinary chat).
+    dispatchChat(id,command.substr(start),mode);
     return true;
 }
 void World::broadcastLocalChat(unsigned id,const std::string& text){
+    distributeChat(id,text,ChatMode::Normal);
+}
+void World::distributeChat(unsigned id,const std::string& text,ChatMode mode){
     const auto* source=getById(id);
     if(!chatAutoBroadcast_||!source||!validText(text,120)||text.find_first_not_of(' ')==std::string::npos||
        (source->token.empty()&&!source->legacySpawned))return;
-    const auto line=source->name+": "+text;
-    const float radius=static_cast<float>(chatRadius_);
+    std::string line;
+    float radius=static_cast<float>(chatRadius_);
+    unsigned base=0xffffff;
+    switch(mode){
+        case ChatMode::Normal:line=source->name+": "+text;break;
+        case ChatMode::Whisper:line=source->name+" susurra: "+text;radius=std::max(1.0f,radius*.25f);base=0xb3d4dc;break;
+        case ChatMode::Shout:line=source->name+" grita: "+text;radius*=2.5f;base=0xffe6a3;break;
+        case ChatMode::Action:line="* "+source->name+" "+text;base=0xc6a4f1;break;
+        case ChatMode::Description:line="* "+text+" (("+source->name+"))";base=0xa6d6f0;break;
+    }
     const float range2=radius*radius;
     for(const auto& [peer,target]:players_){
         if(target.dimension!=source->dimension||(target.token.empty()&&!target.legacySpawned))continue;
         const float squared=distanceSquared(source->position,target.position);
         if(squared>range2)continue;
-        const unsigned color=squared<=range2*0.25f?0xffffffffu:
-            squared<=range2*0.5625f?0xd0d0d0ffu:0xa0a0a0ffu;
+        const unsigned strength=squared<=range2*0.25f?255u:squared<=range2*0.5625f?208u:160u;
+        const auto attenuate=[&](unsigned shift){return (((base>>shift)&255u)*strength/255u);};
+        const unsigned color=(attenuate(16)<<24)|(attenuate(8)<<16)|(attenuate(0)<<8)|255u;
         message(target.id,line,color);
     }
 }

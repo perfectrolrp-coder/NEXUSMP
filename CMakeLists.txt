@@ -99,7 +99,17 @@ add_custom_command(OUTPUT "${NEXUS_DEMO}"
        -d1 -O2 "-o${NEXUS_DEMO}"
     DEPENDS pawncc gamemodes/nexus_demo.pwn sdk/pawn/include/nexus.inc sdk/pawn/include/nexus_sscanf.inc sdk/pawn/include/nexus_streamer.inc sdk/pawn/include/nexus_mysql.inc sdk/pawn/include/nexus_scene.inc sdk/pawn/include/nexus_mobility.inc sdk/pawn/include/engine_compat.inc sdk/pawn/include/engine.inc
     VERBATIM)
-add_custom_target(pawn-demo ALL DEPENDS "${PAWN_DEMO}" "${COMPAT_DEMO}" "${NEXUS_DEMO}")
+configure_file(gamemodes/nlmp_scene_demo.pwn gamemodes/nlmp_scene_demo.pwn COPYONLY)
+set(NLMP_DEMO "${CMAKE_BINARY_DIR}/gamemodes/nlmp_scene_demo.amx")
+add_custom_command(OUTPUT "${NLMP_DEMO}"
+    COMMAND "$<TARGET_FILE:pawncc>" "${CMAKE_CURRENT_SOURCE_DIR}/gamemodes/nlmp_scene_demo.pwn"
+       "-i${CMAKE_CURRENT_SOURCE_DIR}/sdk/pawn/include"
+       "-i${CMAKE_CURRENT_SOURCE_DIR}/third_party/pawn/include"
+       "-p${CMAKE_CURRENT_SOURCE_DIR}/sdk/pawn/include/engine_prefix.inc"
+       -d1 -O2 "-o${NLMP_DEMO}"
+    DEPENDS pawncc gamemodes/nlmp_scene_demo.pwn sdk/pawn/include/engine.inc
+    VERBATIM)
+add_custom_target(pawn-demo ALL DEPENDS "${PAWN_DEMO}" "${COMPAT_DEMO}" "${NEXUS_DEMO}" "${NLMP_DEMO}")
 enable_testing()
 add_executable(entity-unit tests/entity_unit.cpp src/entities.cpp src/streamer.cpp src/world.cpp src/player_gameplay.cpp src/legacy_ui.cpp src/gameplay.cpp src/storage.cpp)
 target_include_directories(entity-unit PRIVATE include)
@@ -114,6 +124,7 @@ add_test(NAME spatial_index_unit COMMAND spatial-index-unit)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     enable_testing()
+    add_test(NAME render3d_unit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/render3d_unit.py")
     add_test(NAME windows_package_unit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/windows_package_unit.py")
     add_test(NAME integration COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/integration.py" "$<TARGET_FILE:engine-server>" "$<TARGET_FILE:sample-plugin>")
     add_test(NAME browser_integration COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/browser_integration.py" "$<TARGET_FILE:engine-server>")

@@ -27,7 +27,7 @@ def main():
     demos.mkdir(parents=True, exist_ok=True)
     check([exe, "--version"])
     check([exe, "--check-config", "--config", ROOT/"configs/pawn-portable.cfg"])
-    for name in ("demo", "compat_demo", "nexus_demo"):
+    for name in ("demo", "compat_demo", "nexus_demo", "nlmp_scene_demo"):
         check([cc, ROOT/"gamemodes"/(name+".pwn"), "-i"+str(ROOT/"sdk/pawn/include"),
                "-i"+str(ROOT/"third_party/pawn/include"), "-p"+str(ROOT/"sdk/pawn/include/engine_prefix.inc"),
                "-d1", "-O2", "-o"+str(demos/(name+".amx"))])
@@ -37,6 +37,7 @@ def main():
     cases = [("integration", [exe, plugin]), ("browser_integration", [exe]), ("legacy_handshake_integration", [exe]), ("legacy_auth_integration", [exe]), ("legacy_join_integration", [exe, cc]), ("legacy_init_integration", [exe, cc]), ("legacy_spawn_integration", [exe, cc]), ("legacy_chat_integration", [exe, cc])]
     cases.extend((name+"_integration", [exe, cc]) for name in
                  "pawn entity compat bridge nexus reliable scene mobility bridge_ui amx_shift snapshot spatial nlmp".split())
+    check([sys.executable, ROOT/"tests/render3d_unit.py"],env)
     for name, arguments in cases:
         check([sys.executable, ROOT/"tests"/(name+".py"), *arguments], env)
     print(f"WINDOWS INTEGRATION: {len(cases)}/{len(cases)} passed (Pawn-only; no Lua/SQLite/MySQL DLL tests).", flush=True)
